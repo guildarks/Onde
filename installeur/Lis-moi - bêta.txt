@@ -8,7 +8,7 @@ INSTALLER
 Tu as désinstallé Equalizer APO juste avant ? Redémarre d'abord le PC. Sinon, Onde te le demandera, puis reprendra tout seul.
 
 1. Ferme tes jeux, enregistre ton travail, branche et allume ton casque. Coupe l'égaliseur de Synapse, Sonar ou Voicemeeter si tu en as un.
-2. Double-clique sur Onde-Setup-{VERSION}.exe, puis suis les étapes. Onde propose de télécharger Equalizer APO, le programme libre qui traite le son. Un redémarrage sera sans doute demandé.
+2. Double-clique sur Onde-Setup-{VERSION}.exe, puis suis les étapes. Onde propose de télécharger Equalizer APO, le programme libre qui traite le son. Un redémarrage peut être demandé.
 3. Réponds « Non » si tu n'entends rien : Onde te propose une autre solution.
 
 Il faut Windows 11 ou 10 en 64 bits, et Internet. Windows 10 n'a jamais été essayé.
@@ -43,6 +43,11 @@ Si tu actives le micro, Onde te le propose à la fin de l'installation. Sinon :
 TU VEUX ENTENDRE TA VOIX ?
 
 Page Micro, « Tester ma voix » ou « M'entendre en direct » : tu entends ce que les autres reçoivent, sans l'égaliseur de ton casque. Sur certains casques, Onde le coupe pendant l'écoute. Tes autres sons changent un peu, puis tout revient.
+
+
+COUPER TON MICRO
+
+Bouton « Couper mon micro », en haut de la fenêtre, dans la page Micro et dans le menu près de l'horloge. Il coupe ton micro dans Windows, pour toutes les applis, et Onde le remet quand tu le quittes. Discord n'affiche pas son icône de micro coupé. Un raccourci clavier se choisit dans la page Micro.
 
 
 CE QU'IL FAUT ESSAYER D'ABORD

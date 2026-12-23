@@ -735,6 +735,22 @@ class SurveillanceTest(unittest.TestCase):
         self.passer(5)
         self.assertEqual(self.s.etat()["niveau"], 50)
 
+    def test_bouton_muet_du_casque_ne_declenche_rien(self):
+        """Micro coupé ou remis avec le bouton du casque : aucune lecture ni activation de plus, donc rien n'est envoyé."""
+        self.passer(60)
+        self.s.choisir_activation(RAZER.cle, True)
+        self.passer(5)
+        attendu = None
+        for bouton in (False, True):
+            debut, n = self.t, len(self.lectures)
+            for _ in range(8):
+                if bouton:
+                    self.s.annoncer(RAZER)  # ce que razer.ecouter dit d'un message sans niveau ni charge
+                self.passer(5)
+            faites = [t - debut for t in self.lectures[n:]]
+            attendu = faites if attendu is None else attendu
+        self.assertEqual((faites, self.activations), ([], []))
+
     def test_niveau_annonce(self):
         self.passer(60)
         n = len(self.lectures)

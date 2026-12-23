@@ -44,7 +44,7 @@ def licences():
 
 
 a = Analysis(["lancer.pyw"], pathex=["."],
-             datas=[("onde/web", "onde/web"), ("onde/onde.ico", "onde"), ("onde/batterie/casques.json", "onde/batterie"),
+             datas=[("onde/web", "onde/web"), ("onde/onde.ico", "onde"), ("onde/micro-coupe.ico", "onde"), ("onde/batterie/casques.json", "onde/batterie"),
                     ("onde/corrections", "onde/corrections"), ("onde/identite.json", "onde"), (licences(), "onde"), ("onde/secours/rendre-le-son.ps1", "onde/secours")],
              hiddenimports=["comtypes.gen.UIAutomationClient"],
              excludes=["tkinter", "unittest", "pydoc", "test", "PyInstaller"])

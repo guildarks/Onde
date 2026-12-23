@@ -48,7 +48,7 @@ class Api:
                  visible=lambda: True, lire_micro=_lire_micro, micro=None,
                  veilleur=None, lire_applis=applis.applis_visibles, demander_fichier=lambda: None,
                  batterie=None, corrections=None, ma_voix=None, demarrage=_demarrage, prevenir=lambda titre, nom, fin: None,
-                 fermeture=None, assistant=None, taille=lambda petite: None, maj=None, menu=lambda m: None,
+                 fermeture=None, assistant=None, taille=lambda petite: None, maj=None, coupure=None, menu=lambda m: None,
                  lire_appareils=sorties.appareils_par_defaut, trouver_selecteur=apo.selecteur, trouver_casque=casques.trouver_seul, demarrer=os.startfile):
         self._reglages = Path(reglages)
         self._trouver_apo = trouver_apo
@@ -72,6 +72,7 @@ class Api:
         self._menu = menu
         self._assistant, self._taille = assistant, taille
         self._maj = maj
+        self._coupure = coupure  # « Couper mon micro »
         self._lire_appareils = lire_appareils
         self._trouver_selecteur = trouver_selecteur
         self._demarrer = demarrer
@@ -271,6 +272,19 @@ class Api:
         self._poser(dossier, apo.FICHIER_MICRO, bandes, effets, actif, *_micros(micro))
         apo.ajouter_include(dossier, apo.FICHIER_MICRO)
         return self.etat()
+
+    @_expose
+    def couper_micro(self, oui):
+        """Coupe ou remet le micro dans Windows, pour toutes les applis."""
+        return self._coupure.regler(oui)
+
+    @_expose
+    def coupure_micro(self):
+        return self._coupure.etat() if self._coupure else {}
+
+    @_expose
+    def raccourci_micro(self, touches):
+        return self._coupure.choisir_raccourci(touches)
 
     @_expose
     def debrancher_micro(self):

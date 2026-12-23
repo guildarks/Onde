@@ -7,12 +7,17 @@
 ## Ce que fait Onde
 
 - **Égaliseur à 10 bandes** pour le casque, et un autre pour le micro, avec profils, effets et spectre en direct.
+- **Couper mon micro** : un bouton, ou un raccourci clavier au choix, le coupe dans Windows pour toutes les applications.
 - **Volume et muet par application**, regroupés en trois canaux : Jeu, Chat et Média.
 - **Profils automatiques** : un profil s'active quand une application s'ouvre, puis l'ancien revient.
 - **Corriger mon casque** : corrections tirées de mesures, pour 508 modèles.
 - **Calibrer ma voix** : correction douce du micro, à partir d'une lecture de 15 secondes.
 - **Tester ma voix** : tu t'entends comme les autres t'entendent, sans l'égaliseur de ton casque.
 - **Batterie** de certains casques sans fil, avec alerte.
+
+![Page Égaliseur](captures/egaliseur.png)
+
+![Page Micro](captures/micro.png)
 
 ## Le rôle d'Equalizer APO
 
@@ -28,7 +33,7 @@ Onde ne traite pas le son lui-même. C'est [Equalizer APO](https://sourceforge.n
 Il faut Windows 11 ou 10 en 64 bits, et Internet.
 
 1. Ferme tes jeux, branche et allume ton casque. Coupe l'égaliseur de Synapse, Sonar ou Voicemeeter si tu en as un.
-2. Lance `Onde-Setup-X.exe` et suis les étapes. Un redémarrage sera sans doute demandé.
+2. Lance `Onde-Setup-X.exe` et suis les étapes. Un redémarrage peut être demandé.
 3. Réponds « Non » si tu n'entends rien : Onde propose une autre solution.
 
 L'installeur n'a pas de signature payante : Windows peut afficher « Éditeur inconnu ». Compare son empreinte avec celle du fichier `SHA256.txt` ou du Lis-moi : `Get-FileHash Onde-Setup-X.exe`.
@@ -42,13 +47,15 @@ Pour désinstaller : Paramètres de Windows, Applications, Onde.
 - L'égaliseur est le même pour toutes les applications : Windows les mélange avant Equalizer APO.
 - Le son en ASIO ou en WASAPI exclusif contourne Equalizer APO, donc Onde.
 - Discord peut prendre la voix avant Onde. Un guide, dans la page Micro, montre les réglages à changer.
+- « Couper mon micro » agit dans Windows : Discord n'affiche pas son icône de micro coupé.
+- Sur le Razer BlackShark V2 Pro 2023, le son peut saccader un moment la première fois que le micro est coupé ou remis avec le bouton du casque. Aucune coupure n'a été mesurée dans Windows : la cause semble être le casque ou sa liaison sans fil, sans certitude.
 - Si le PC s'éteint d'un coup ou si Onde est arrêté de force, l'égaliseur reste actif jusqu'au prochain lancement.
 - La batterie n'a été vérifiée que sur le Razer BlackShark V2 Pro 2023. En Bluetooth, et avec HeadsetControl, la lecture n'a jamais été essayée en vrai.
 - Il n'y a pas encore de mise à jour automatique.
 
 ## Vie privée
 
-Aucun son n'est envoyé. Rien n'est enregistré sur le disque. Le micro n'est ouvert que sur la page Micro. Onde ne va sur Internet que pour télécharger, après un clic, Equalizer APO ou HeadsetControl.
+Aucun son n'est envoyé ni enregistré sur le disque. Onde garde seulement tes réglages sur ton PC. Le micro n'est ouvert que sur la page Micro. Onde ne va sur Internet que pour télécharger, après un clic, Equalizer APO ou HeadsetControl.
 
 ## Un problème, une question
 
@@ -83,10 +90,10 @@ Les marques citées appartiennent à leurs propriétaires. Onde n'est lié à au
 
 Onde is a free audio equalizer and mixer for Windows, by GUILDARKS. It is a **beta**, barely tested outside its author's PC, and its interface is **in French only**.
 
-- **Features:** separate 10-band equalizers for headphones and microphone, per-app volume, automatic profiles, measurement-based correction for 508 headphone models, voice calibration, and battery level for some wireless headsets.
+- **Features:** separate 10-band equalizers for headphones and microphone, per-app volume, a "mute my microphone" button with an optional keyboard shortcut (for all apps, in Windows), automatic profiles, measurement-based correction for 508 headphone models, voice calibration, and battery level for some wireless headsets.
 - **Equalizer APO:** all sound processing is done by [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), a separate free program by Jonas Thedering. It is not bundled: Onde offers to download it from its author and checks its hash.
-- **Install:** on 64-bit Windows 11 (Windows 10 is untested), run `Onde-Setup-X.exe` and follow the steps. A restart is usually needed. The installer is not code-signed, so Windows may show "Unknown publisher".
-- **Known limits:** one equalizer for all apps; ASIO and exclusive WASAPI audio bypass it; Discord may need a few settings changed; no automatic updates yet.
-- **Privacy:** no audio is sent or saved to disk.
+- **Install:** on 64-bit Windows 11 (Windows 10 is untested), run `Onde-Setup-X.exe` and follow the steps. A restart may be requested. The installer is not code-signed, so Windows may show "Unknown publisher".
+- **Known limits:** one equalizer for all apps; ASIO and exclusive WASAPI audio bypass it; Discord may need a few settings changed, and does not show its own mute icon when Onde mutes the microphone; on the Razer BlackShark V2 Pro 2023, audio may stutter briefly the first time the headset's own mute button is used (no dropout was measured in Windows, so the headset or its wireless link is suspected, not proven); no automatic updates yet.
+- **Privacy:** no audio is sent or saved to disk. Onde only keeps your settings on your PC. The microphone is opened only on the Micro page.
 - **Help:** please use the [Issues](../../issues) page.
 - **License:** GPL v3 or later. Headphone corrections are CC BY-SA 4.0 (oratory1990 and RTINGS, via OPRA). See the list above for the other components.

@@ -11,7 +11,7 @@ import time
 import winreg
 from pathlib import Path
 
-from . import assistant, demarrage, ecoute, fenetre, identite, programme_apo, reglages, secours
+from . import assistant, coupure, demarrage, ecoute, fenetre, identite, programme_apo, reglages, secours
 from . import installation_apo as apo
 from .batterie import headsetcontrol
 from .melangeur import Melangeur
@@ -100,6 +100,9 @@ def desinstaller(lieux=None, silencieux=False, effacer=False, demander=demander,
             raise OSError("Onde ne se ferme pas. Quitte-le par son icône près de l'horloge.")
 
     def son():
+        if not l.essai:
+            with contextlib.suppress(Exception):  # le reste du son passe avant
+                coupure.rendre_apres_plantage(l.reglages / "coupure.json")
         try:
             dossier = l.config()
         except apo.ApoIntrouvable:

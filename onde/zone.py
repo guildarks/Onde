@@ -7,8 +7,9 @@ from ctypes import wintypes
 from pathlib import Path
 
 ICONE = Path(__file__).parent / "onde.ico"
+ICONE_COUPE = Path(__file__).parent / "micro-coupe.ico"
 _RAPPEL = 0x8001  # WM_APP + 1
-_OUVRIR, _QUITTER, _SURVOL, _EGALISEUR, _AUTO, _PROFILS = 1, 3, 4, 5, 6, 100  # _PROFILS + rang du profil
+_OUVRIR, _QUITTER, _SURVOL, _EGALISEUR, _AUTO, _MICRO, _PROFILS = 1, 3, 4, 5, 6, 7, 100  # _PROFILS + rang du profil
 _COCHE, _GRIS, _SOUS_MENU, _TRAIT = 0x8, 0x1, 0x10, 0x800
 
 from .identite import NOM, nommer
@@ -66,12 +67,13 @@ def _couper(texte, n):
 class Zone:
     """Icône dans son propre fil. survoler suit la souris ; commander(demande) transmet à la page un choix du menu."""
 
-    def __init__(self, ouvrir, quitter, survoler=lambda: None, commander=lambda demande: None):
-        self._actions = {_OUVRIR: ouvrir, _QUITTER: quitter, _SURVOL: survoler}
+    def __init__(self, ouvrir, quitter, survoler=lambda: None, commander=lambda demande: None, basculer_micro=lambda: None):
+        self._actions = {_OUVRIR: ouvrir, _QUITTER: quitter, _SURVOL: survoler, _MICRO: basculer_micro}
         self._commander = commander
         self.menu = None  # {"profils", "profil", "coupe", "auto"}, donné par la page ; None : réglages pas encore lus
         self._souris = float("-inf")  # dernier mouvement sur l'icône
-        self._texte, self._hwnd, self._icone = NOM, None, None
+        self._texte, self._hwnd, self._icone, self._icone_coupe = NOM, None, None, None
+        self._coupe = None  # micro coupé dans Windows ; None : aucun micro
         self.posee = False  # l'icône est bien à l'écran
 
     def demarrer(self):
@@ -82,13 +84,20 @@ class Zone:
         if self._hwnd:
             self._envoyer(1)  # NIM_MODIFY
 
+    def micro(self, coupe):
+        if coupe != self._coupe:
+            self._coupe = coupe
+            if self._hwnd:
+                self._envoyer(1)
+
     def arreter(self):
         if self._hwnd:
             _user32.PostMessageW(self._hwnd, 0x10, 0, 0)  # WM_CLOSE
 
     def _envoyer(self, action):
+        texte = _couper(self._texte, 112) + ("\nMICRO COUPÉ" if self._coupe else "")
         d = _Icone(cbSize=ctypes.sizeof(_Icone), hWnd=self._hwnd, uID=1, uFlags=0x07, uCallbackMessage=_RAPPEL,
-                   hIcon=self._icone, szTip=_couper(self._texte, 128))
+                   hIcon=self._icone_coupe if self._coupe and self._icone_coupe else self._icone, szTip=texte)
         return _shell32.Shell_NotifyIconW(action, ctypes.byref(d))
 
     def _poser(self, essais=60, pause=0.5):
@@ -113,13 +122,14 @@ class Zone:
         self._souris = t
 
     @staticmethod
-    def _entrees(m):
+    def _entrees(m, coupe=None):
         """[(options, numéro ou sous-menu, nom)] du menu, et {numéro: demande} pour la page."""
         gris, m = 0 if m else _GRIS, m or {"profils": [], "profil": "", "coupe": False, "auto": False}
         profils = [(_COCHE if n == m["profil"] else 0, _PROFILS + i, n.replace("&", "&&")) for i, n in enumerate(m["profils"])]
         demandes = {_PROFILS + i: {"profil": n} for i, n in enumerate(m["profils"])}
         demandes |= {_EGALISEUR: {"coupe": not m["coupe"]}, _AUTO: {"auto": not m["auto"]}}
         return [(0, _OUVRIR, nommer("Ouvrir Onde")), (_TRAIT, 0, None),
+                (_GRIS if coupe is None else 0, _MICRO, "Remettre mon micro" if coupe else "Couper mon micro"), (_TRAIT, 0, None),
                 (_SOUS_MENU | gris, profils, "Profil"),
                 (gris, _EGALISEUR, "Réactiver l'égaliseur" if m["coupe"] else "Couper l'égaliseur"),
                 (gris | (_COCHE if m["auto"] else 0), _AUTO, "Profils automatiques"), (_TRAIT, 0, None),
@@ -132,7 +142,7 @@ class Zone:
         return menu
 
     def _menu(self):
-        entrees, demandes = self._entrees(self.menu)
+        entrees, demandes = self._entrees(self.menu, self._coupe)
         menu, p = self._construire(entrees), wintypes.POINT()
         _user32.GetCursorPos(ctypes.byref(p))
         _user32.SetForegroundWindow(self._hwnd)  # sinon le menu ne se ferme pas en cliquant ailleurs
@@ -169,6 +179,7 @@ class Zone:
         classe = _Classe(proc=proc, instance=instance, nom=f"OndeZone{id(self)}")
         _user32.RegisterClassW(ctypes.byref(classe))
         self._icone = _user32.LoadImageW(None, str(ICONE), 1, 0, 0, 0x50)  # fichier, taille par défaut
+        self._icone_coupe = _user32.LoadImageW(None, str(ICONE_COUPE), 1, 0, 0, 0x50)
         # Fenêtre ordinaire jamais montrée : une fenêtre « message seul » ne reçoit pas TaskbarCreated.
         self._hwnd = _user32.CreateWindowExW(0, classe.nom, "Onde", 0, 0, 0, 0, 0, None, None, instance, None)
         if not self._hwnd:

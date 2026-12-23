@@ -176,14 +176,18 @@ class ZoneTest(unittest.TestCase):
     def test_menu(self):
         entrees, demandes = Zone._entrees({"profils": ["Plat", "Rock & Roll"], "profil": "Rock & Roll", "coupe": False, "auto": True})
         self.assertEqual([n for _, _, n in entrees if n],
-                         ["Ouvrir Onde", "Profil", "Couper l'égaliseur", "Profils automatiques", "Quitter Onde"])
-        self.assertEqual(entrees[2][1], [(0, 100, "Plat"), (8, 101, "Rock && Roll")])
+                         ["Ouvrir Onde", "Couper mon micro", "Profil", "Couper l'égaliseur", "Profils automatiques", "Quitter Onde"])
+        self.assertEqual(entrees[4][1], [(0, 100, "Plat"), (8, 101, "Rock && Roll")])
         self.assertEqual(demandes, {100: {"profil": "Plat"}, 101: {"profil": "Rock & Roll"}, 5: {"coupe": True}, 6: {"auto": False}})
-        self.assertEqual(entrees[4][0], 8)  # coché
+        self.assertEqual(entrees[6][0], 8)  # coché
 
     def test_menu_avant_les_reglages(self):
         entrees, _ = Zone._entrees(None)
-        self.assertEqual([bool(o & 1) for o, _, n in entrees if n], [False, True, True, True, False])
+        self.assertEqual([bool(o & 1) for o, _, n in entrees if n], [False, True, True, True, True, False])
+
+    def test_menu_micro_coupe(self):
+        self.assertIn((0, 7, "Remettre mon micro"), Zone._entrees(None, True)[0])
+        self.assertIn((0, 7, "Couper mon micro"), Zone._entrees(None, False)[0])
 
     def test_icone_reessayee(self):
         self.assertEqual(self.essayer([0, 0, 1]), (False, [0, 1, 0]))

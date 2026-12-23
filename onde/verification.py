@@ -81,6 +81,7 @@ def verifier(rapport):
 
             def texte(self, t):
                 pass
+            micro = texte
 
         def aucun_son(*a, **k):
             raise OSError("vérification")
