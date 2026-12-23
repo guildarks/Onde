@@ -64,18 +64,18 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 SetupWindowTitle=Installer %1
 WizardSelectTasks=Installer {#NOM} {#VERSION}
 SelectTasksDesc=Égaliseur, volumes et profils pour le son de ton PC
-SelectTasksLabel2=Clique sur Installer. {#NOM} s'ouvrira tout seul à la fin.
+SelectTasksLabel2=Clique sur Installer. À la fin, tu cliqueras sur Terminer pour ouvrir {#NOM} et régler ton son.
 WizardPreparing=Vérification
 PreparingDesc=La nouvelle version est contrôlée avant de changer quoi que ce soit.
 WizardInstalling=Installation
 InstallingLabel={#NOM} s'installe. Cela prend quelques secondes.
-FinishedHeadingLabel={#NOM} est installé
-FinishedLabelNoIcons={#NOM} {#VERSION} est ouvert. Tu le retrouveras dans le menu Démarrer.
-FinishedLabel={#NOM} {#VERSION} est ouvert. Tu le retrouveras dans le menu Démarrer.
-ClickFinish=Tu peux fermer cette fenêtre.
+FinishedHeadingLabel={#NOM} est installé.
+FinishedLabelNoIcons=Clique sur Terminer pour régler ton son.
+FinishedLabel=Clique sur Terminer pour régler ton son.
+ClickFinish={#NOM} s'ouvrira alors. Tu le retrouveras aussi dans le menu Démarrer.
 ExitSetupTitle=Quitter l'installation
-ExitSetupMessage=L'installation n'est pas finie. Si tu quittes maintenant, elle ne sera pas faite.%n%nQuitter ?
-ConfirmUninstall=Désinstaller %1 maintenant ?%n%nRien n'a encore été changé.
+ExitSetupMessage=L'installation n'est pas finie. Si tu quittes maintenant, elle ne sera pas faite.%n%nQuitter ?
+ConfirmUninstall=Désinstaller %1 maintenant ?%n%nRien n'a encore été changé.
 UninstalledAll=%1 n'est plus installé sur ce PC.
 
 [Tasks]
@@ -103,12 +103,6 @@ Name: "{autodesktop}\{#NOM}"; Filename: "{app}\Onde.exe"; Tasks: bureau; Check: 
 [INI]
 Filename: "{app}\installation.ini"; Section: "Onde"; Key: "Version"; String: "{#VERSION}"; Check: EnService
 
-#ifndef ESSAI
-[Run]
-; Sans droits administrateur. Rouvert aussi après une mise à jour : c'est ce lancement qui corrige « Lancer Onde avec Windows ».
-Filename: "{app}\Onde.exe"; Flags: nowait runasoriginaluser; Check: EnService
-#endif
-
 [UninstallDelete]
 Type: files; Name: "{app}\Onde.exe"
 Type: files; Name: "{app}\installation.ini"
@@ -117,6 +111,10 @@ Type: filesandordirs; Name: "{app}\v{#VERSION}"
 [Code]
 var
   Bascule: Boolean;
+  Avant: String; // version remplacée, ou vide
+
+function AllowSetForegroundWindow(Programme: DWORD): BOOL;
+  external 'AllowSetForegroundWindow@user32.dll stdcall';
 
 function MoveFileEx(Ancien, Nouveau: String; Options: DWORD): BOOL;
   external 'MoveFileExW@kernel32.dll stdcall';
@@ -173,6 +171,10 @@ begin
   WizardForm.FilenameLabel.Visible := False; // chemins des fichiers copiés : la barre suffit
   if (CurPageID = wpSelectTasks) and (Installee <> '') then
     WizardForm.SelectTasksLabel.Caption := 'Clique sur Installer pour passer de la version ' + Installee + ' à la {#VERSION}. Tes réglages sont gardés.';
+  if (CurPageID = wpFinished) and (Avant <> '') then begin
+    WizardForm.FinishedHeadingLabel.Caption := '{#NOM} est à jour';
+    WizardForm.FinishedLabel.Caption := 'Version {#VERSION}. Tes réglages sont gardés.' + #13#10#13#10 + 'Clique sur Terminer pour ouvrir {#NOM}.';
+  end;
   // Sans bascule, la dernière page dirait quand même que tout s'est bien passé.
   if (CurPageID = wpFinished) and not Bascule then begin
     WizardForm.FinishedHeadingLabel.Caption := 'L''installation a échoué';
@@ -187,6 +189,7 @@ var
 begin
   Result := '';
   Actuelle := Installee;
+  Avant := Actuelle;
   if Actuelle <> '' then begin
     if Comparer('{#VERSION}', Actuelle) < 0 then
       Result := 'La version ' + Actuelle + ' est déjà installée, et elle est plus récente. Rien n''a été changé.'
@@ -194,12 +197,12 @@ begin
       Result := 'La version ' + Actuelle + ' est déjà installée. Rien n''a été changé.';
   end;
   if (Result = '') and not WebView2 then
-    Result := 'Il manque un composant de Windows, WebView2. Installe « Evergreen Bootstrapper » depuis developer.microsoft.com/microsoft-edge/webview2, puis relance cet installeur.';
+    Result := 'Il manque un composant de Windows, WebView2. Installe « Evergreen Bootstrapper » depuis developer.microsoft.com/microsoft-edge/webview2, puis relance cet installeur.';
   if Result <> '' then Exit;
   ExtractTemporaryFiles('{app}\*');
   Nouveau := ExpandConstant('{tmp}') + '\{app}\Onde-nouveau.exe';
   if not Exec(Nouveau, '--verifier "' + ExpandConstant('{tmp}\rapport.json') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
-  Log('Contrôle : ' + IntToStr(Code));
+  Log('Contrôle : ' + IntToStr(Code));
   if Code <> 0 then
     Result := 'La nouvelle version ne fonctionne pas sur ce PC (contrôle ' + IntToStr(Code) + '). Rien n''a été changé.'
   else if not Exec(Nouveau, ExpandConstant('--fermer{#ARG}'), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
@@ -232,11 +235,30 @@ begin
   if Bascule then Result := 0 else Result := 20;
 end;
 
+// Une seule fenêtre à la fois : Onde s'ouvre après le clic sur « Terminer » (ou à la fin d'une mise à jour sans questions), sans droits
+// administrateur. Aussi après une mise à jour : c'est ce lancement qui corrige « Lancer Onde avec Windows ».
+procedure OuvrirOnde;
+var
+  Programme: String;
+  Code: Integer;
+begin
+  Programme := ExpandConstant('{app}\Onde.exe');
+#ifdef ESSAI
+  Programme := ExpandConstant('{param:OUVRIR}'); // programme d'essai, à la place du vrai Onde
+  if Programme = '' then Exit;
+#endif
+  AllowSetForegroundWindow($FFFFFFFF); // sinon Windows laisserait sa fenêtre derrière les autres
+  if not ExecAsOriginalUser(Programme, '--devant', '', SW_SHOWNORMAL, ewNoWait, Code) then
+    Log('Onde non ouvert : ' + SysErrorMessage(Code));
+  WizardForm.Hide;
+end;
+
 // Les anciennes versions ne partent qu'une fois la nouvelle en service.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   R: TFindRec;
 begin
+  if (CurStep = ssDone) and Bascule then OuvrirOnde;
   if (CurStep = ssPostInstall) and Bascule and FindFirst(ExpandConstant('{app}\v*'), R) then
     try
       repeat
@@ -291,7 +313,7 @@ begin
   Result.OnClick := @Choisi;
 end;
 
-// Aucun choix d'avance : le bouton reste gris tant que rien n'est choisi. Faux : annulé.
+// Aucun choix d'avance : le bouton reste gris tant que rien n'est choisi. Faux : annulé.
 function PageReglages: Boolean;
 var
   F: TSetupForm;
@@ -300,12 +322,12 @@ begin
   F := CreateCustomForm(500, 316, False, False);
   try
     F.Caption := 'Désinstaller {#NOM}';
-    Texte(F, 'Que faire de tes réglages ?', 24, 20, 30, 14);
+    Texte(F, 'Que faire de tes réglages ?', 24, 20, 30, 14);
     Garder := Choix(F, 'Garder mes réglages', 66);
-    Texte(F, 'Tes réglages, tes profils et la sauvegarde de « Rendre le son » restent sur ce PC. Tu les retrouveras si tu réinstalles {#NOM}.', 44, 92, 44, 9);
+    Texte(F, 'Tes réglages, tes profils et la sauvegarde de « Rendre le son » restent sur ce PC. Tu les retrouveras si tu réinstalles {#NOM}.', 44, 92, 44, 9);
     Supprimer := Choix(F, 'Tout supprimer', 146);
-    Texte(F, 'Tes réglages, tes profils et la sauvegarde de « Rendre le son » sont effacés. Impossible de revenir en arrière.', 44, 172, 44, 9);
-    Texte(F, 'Equalizer APO est un programme à part : ce choix ne le retire pas.', 24, 228, 24, 9);
+    Texte(F, 'Tes réglages, tes profils et la sauvegarde de « Rendre le son » sont effacés. Impossible de revenir en arrière.', 44, 172, 44, 9);
+    Texte(F, 'Equalizer APO est un programme à part : ce choix ne le retire pas.', 24, 228, 24, 9);
     Annuler := TNewButton.Create(F);
     Annuler.Parent := F;
     Annuler.SetBounds(F.ClientWidth - ScaleX(114), F.ClientHeight - ScaleY(46), ScaleX(90), ScaleY(28));
@@ -345,13 +367,13 @@ end;
 function Bilan: String;
 begin
   if not DirExists(Reglages) then
-    Result := 'SUPPRIMÉ : {#NOM}, tes réglages, tes profils et la sauvegarde de « Rendre le son ».'
+    Result := 'SUPPRIMÉ : {#NOM}, tes réglages, tes profils et la sauvegarde de « Rendre le son ».'
   else if ToutSupprimer then
-    Result := 'SUPPRIMÉ : {#NOM}.' + #13#10#13#10 + 'PAS SUPPRIMÉ : tes réglages. Windows a refusé d''effacer ce dossier, tu peux le supprimer toi-même :' + #13#10 + Reglages
+    Result := 'SUPPRIMÉ : {#NOM}.' + #13#10#13#10 + 'PAS SUPPRIMÉ : tes réglages. Windows a refusé d''effacer ce dossier, tu peux le supprimer toi-même :' + #13#10 + Reglages
   else
-    Result := 'SUPPRIMÉ : {#NOM}.' + #13#10#13#10 + 'GARDÉ : tes réglages, tes profils et la sauvegarde de « Rendre le son », dans :' + #13#10 + Reglages;
+    Result := 'SUPPRIMÉ : {#NOM}.' + #13#10#13#10 + 'GARDÉ : tes réglages, tes profils et la sauvegarde de « Rendre le son », dans :' + #13#10 + Reglages;
   if ApoPresent then
-    Result := Result + #13#10#13#10 + 'Equalizer APO a son propre désinstalleur, dans « Applications installées ».';
+    Result := Result + #13#10#13#10 + 'Equalizer APO a son propre désinstalleur, dans « Applications installées ».';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -359,7 +381,7 @@ var
   Code: Integer;
   Options: String;
 begin
-  // Le son d'abord : si Onde n'arrive pas à remettre l'état d'avant, aucun fichier n'est retiré.
+  // Le son d'abord : si Onde n'arrive pas à remettre l'état d'avant, aucun fichier n'est retiré.
   if (CurUninstallStep = usUninstall) and FileExists(ExpandConstant('{app}\Onde.exe')) then begin
     Options := ExpandConstant('--desinstaller{#ARG}');
     if UninstallSilent then Options := Options + ' --silencieux';

@@ -17,7 +17,20 @@ _ELISION = re.compile(r"\b(d|qu|D|Qu)(?:'|’|&#39;)Onde\b")
 _MOT = re.compile(r"\bOnde\b(?!-| Titre| Texte|\\|/)")
 
 
+_FINES = re.compile(r"(?<=\S) (?=[:;?!»]|%(?!\w))|(?<=«) |(?<=[\d}]) (?=(?:dB|Hz|kHz|Mo|ms|s|secondes|minutes|bandes|h)\b(?!['’]))")
+
+
+def espaces(texte):
+    """Espaces insécables du français : un deux-points ou un « dB » ne passe jamais seul à la ligne."""
+    return _FINES.sub("\u00a0", texte)
+
+
 def nommer(texte, nom=NOM):
+    """Texte à afficher : nom choisi et espaces insécables."""
+    return espaces(renommer(texte, nom))
+
+
+def renommer(texte, nom=NOM):
     """Remplace « Onde » par le nom choisi, élision comprise : « d'Onde » devient « de Marée »."""
     if nom == "Onde":
         return texte
@@ -33,5 +46,5 @@ def page(originale, nom=NOM):
     dossier = Path(tempfile.gettempdir()) / "Onde-page"
     shutil.copytree(originale.parent, dossier, dirs_exist_ok=True)
     copie = dossier / originale.name
-    copie.write_text(nommer(originale.read_text("utf-8"), nom), "utf-8")
+    copie.write_text(renommer(originale.read_text("utf-8"), nom), "utf-8")
     return copie

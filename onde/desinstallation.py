@@ -3,6 +3,7 @@
 Le choix « Garder mes réglages » ou « Tout supprimer » est fait avant, dans la page du désinstalleur (installeur/onde.iss).
 Le son d'abord. Une étape qui échoue est dite à l'utilisateur, qui choisit de réessayer, de continuer ou d'arrêter.
 """
+import contextlib
 import ctypes
 import os
 import shutil
@@ -130,7 +131,11 @@ def desinstaller(lieux=None, silencieux=False, effacer=False, demander=demander,
     if not (faire("fermer Onde", fermer_onde) and faire("remettre un son neutre", son) and faire("rendre les volumes", volumes)
             and faire("retirer le démarrage avec Windows et les programmes téléchargés", traces)):
         return 1
-    par_onde = (reglages.lire(l.reglages / "assistant.json") or {}).get("par_onde") is True
+    installe = reglages.lire(l.reglages / "assistant.json") or {}
+    par_onde = installe.get("par_onde") is True
+    if installe.pop("version", None):  # réinstallé plus tard, même dans cette version : l'assistant revérifiera
+        with contextlib.suppress(OSError):
+            reglages.ecrire(l.reglages / "assistant.json", installe)
     if effacer:
         def effacer_tout():
             if l.reglages.is_dir():

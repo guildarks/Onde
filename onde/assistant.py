@@ -11,7 +11,7 @@ import winreg
 from datetime import datetime
 from pathlib import Path
 
-from . import activation, demarrage, elevation, identite, programme_apo, reglages, secours, son, sorties
+from . import __version__, activation, demarrage, elevation, identite, programme_apo, reglages, secours, son, sorties
 from . import installation_apo as apo
 from .config_apo import generer
 
@@ -29,6 +29,7 @@ class Assistant:
         self._fichier, self._s, self._publier = Path(fichier), systeme, publier
         self._verrou = threading.RLock()
         self._occupe, self._avance, self._message, self._controle = None, None, None, False
+        self._a_montrer = False
         lu = reglages.lire(self._fichier)
         systeme.essai.publier = lambda: self._publier(self.etat())  # la musique s'est arrêtée seule
         self._d = lu if isinstance(lu, dict) and lu.get("etape") in (*PAS, "accueil", "fin") else {"etape": "accueil"}
@@ -44,6 +45,32 @@ class Assistant:
                 self._vers_config()
             except (OSError, ValueError, apo.ApoIntrouvable):
                 _journal.exception("Assistant")  # la question reste
+
+    # --- lancement
+
+    def accueillir(self, premiere):
+        """À chaque lancement : faut-il ouvrir l'assistant ? Oui la première fois (premiere : aucun réglage encore), et après une
+        installation ou une mise à jour s'il reste quelque chose à régler. Tant que rien n'est répondu, la question revient."""
+        with self._verrou:
+            d = self._d
+            if d["etape"] in ("accueil", "fin") and not premiere and d.get("version") != __version__:
+                if d.get("resultat") in (None, "ok", "plus_tard") and not self._tout_regle():
+                    self._d = {k: v for k, v in d.items() if k in ("par_onde", "modes")} | {"etape": "accueil"}  # écrit à la première réponse
+                    self._a_montrer = True
+                else:
+                    self._aller(d["etape"], version=__version__)
+            self._a_montrer |= premiere and self._d["etape"] == "accueil"
+
+    def ouvert_au_lancement(self):
+        return self.en_attente() or self._a_montrer
+
+    def _tout_regle(self):
+        try:
+            s = self._s.sortie()
+            return self._s.apo_present() and self._s.branche() and bool(not s or s["apo"] or self._s.modes())
+        except (OSError, ValueError):
+            _journal.exception("Assistant")
+            return True  # dans le doute, ne pas déranger
 
     # --- état
 
@@ -63,7 +90,7 @@ class Assistant:
     def etat(self):
         with self._verrou:
             e = {"etape": self._d["etape"], "occupe": self._occupe, "controle": self._controle, "avance": self._avance, "message": self._message,
-                 "attente": self.en_attente(), "resultat": self._d.get("resultat"),
+                 "attente": self.en_attente(), "montrer": self._a_montrer and self._d["etape"] == "accueil", "resultat": self._d.get("resultat"),
                  "changements": self._d.get("changements", []), "pas": self._pas(),
                  "test": self._d.get("test", False), "seul": self._d.get("seul", False)}
         if e["occupe"]:
@@ -102,7 +129,7 @@ class Assistant:
     def _finir(self, resultat):
         for k in ("test", "seul", "changements"):
             self._d.pop(k, None)
-        self._aller("fin", resultat=resultat)
+        self._aller("fin", resultat=resultat, version=__version__)
 
     # --- surveillance
 

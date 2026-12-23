@@ -9,7 +9,7 @@ from pathlib import Path
 import comtypes
 from comtypes import persist, shelllink
 
-from onde import activation, assistant, fenetre, programme_apo, son
+from onde import __version__, activation, assistant, fenetre, programme_apo, reglages, son
 from onde import installation_apo as apo
 from onde.assistant import Assistant, Systeme
 
@@ -127,6 +127,32 @@ class Parcours(unittest.TestCase):
                                            ("brancher", True)])
         self.assertTrue(self.a.etat()["branche_micro"])  # activé dans l'assistant : branché sans autre question
         self.assertEqual((self.a.etat()["resultat"], json.loads(self.f.read_text("utf-8"))["par_onde"]), ("ok", True))
+
+    def test_quand_ouvrir_l_assistant(self):
+        def lancer(pc, premiere=False):
+            a = self.ouvrir(pc)
+            a.accueillir(premiere)
+            return a
+        pc = FauxPC()
+        self.assertTrue(lancer(pc, True).ouvert_au_lancement())  # à neuf, même si l'installeur a été fermé autrement
+        self.assertTrue(lancer(pc, True).ouvert_au_lancement())  # sans réponse, la question revient
+        a = lancer(pc, True)
+        a.faire("plus_tard")
+        self.assertFalse(a.etat()["montrer"])
+        self.assertFalse(lancer(pc).ouvert_au_lancement())  # « Plus tard » est une réponse
+        f = self.f
+        reglages.ecrire(f, {"etape": "fin", "resultat": "ok", "version": "0.1", "par_onde": True})
+        self.assertTrue(lancer(pc).ouvert_au_lancement())  # mise à jour, mais Equalizer APO a disparu
+        self.assertTrue(lancer(pc).ouvert_au_lancement())
+        pc.installe = pc.inclus = pc.a["Render"]["apo"] = True
+        self.assertFalse(lancer(pc).ouvert_au_lancement())  # tout est réglé
+        self.assertEqual(reglages.lire(f), {"etape": "fin", "resultat": "ok", "version": __version__, "par_onde": True})
+        for resultat in ("non_branche", "sans_apo", "desactive"):  # un choix fait n'est pas redemandé
+            pc.inclus = False
+            reglages.ecrire(f, {"etape": "fin", "resultat": resultat, "version": "0.1"})
+            self.assertFalse(lancer(pc).ouvert_au_lancement(), resultat)
+        reglages.ecrire(f, {"etape": "activer", "version": "0.1"})
+        self.assertTrue(lancer(pc).ouvert_au_lancement())  # commencé et pas fini
 
     def test_config_d_usine_en_pause_sans_question(self):
         self.ouvrir(FauxPC(config=["Preamp: -6 dB"], usine=True))

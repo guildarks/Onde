@@ -46,7 +46,7 @@ class Api:
                  visible=lambda: True, lire_micro=_lire_micro, micro=None,
                  veilleur=None, lire_applis=applis.applis_visibles, demander_fichier=lambda: None,
                  batterie=None, corrections=None, ma_voix=None, demarrage=_demarrage, prevenir=lambda titre, nom, fin: None,
-                 fermeture=None, assistant=None, maj=None, menu=lambda m: None,
+                 fermeture=None, assistant=None, taille=lambda petite: None, maj=None, menu=lambda m: None,
                  lire_appareils=sorties.appareils_par_defaut, trouver_selecteur=apo.selecteur, trouver_casque=casques.trouver_seul, demarrer=os.startfile):
         self._reglages = Path(reglages)
         self._trouver_apo = trouver_apo
@@ -68,7 +68,7 @@ class Api:
         self._prevenir = prevenir
         self._fermeture = fermeture
         self._menu = menu
-        self._assistant = assistant
+        self._assistant, self._taille = assistant, taille
         self._maj = maj
         self._lire_appareils = lire_appareils
         self._trouver_selecteur = trouver_selecteur
@@ -511,6 +511,9 @@ class Api:
     @_expose
     def assistant_etat(self):
         return self._assistant.etat() if self._assistant else {"etape": "fin", "attente": False}
+
+    def assistant_taille(self, petite):
+        self._taille(bool(petite))
 
     @_expose
     def assistant_faire(self, action, valeur=None):

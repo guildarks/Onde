@@ -22,10 +22,14 @@ from .melangeur import Melangeur
 from .micro import Micro
 from . import sorties
 from .spectre import Spectre
+from .taille import GRANDE, PETITE, Taille, au_lancement
 from .zone import ICONE, Zone
 
 PAGE = Path(__file__).parent / "web" / "index.html"
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_user32 = ctypes.WinDLL("user32", use_last_error=True)
+_user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
+_user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 _kernel32.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
 _kernel32.OpenEventW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
 _kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
@@ -77,6 +81,13 @@ def demander_ouverture(nom=_OUVRIR):
         _kernel32.CloseHandle(evenement)
 
 
+def accueillir(assistant, dossier):
+    """Avant la fenêtre : sa taille dépend de la réponse."""
+    f = threading.Thread(target=assistant.accueillir, args=(not (dossier / "reglages.json").exists(),), name="accueil")  # à part : COM
+    f.start()
+    f.join()
+
+
 def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=None,
           options_api=None, options_batterie=None, creer_zone=Zone, systeme_assistant=None, options_maj=None, **options):
     spectre = Spectre(lambda barres: fenetre.run_js(f"recevoirSpectre({barres})"))
@@ -101,9 +112,10 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     dossier = essai or reglages.DOSSIER
     assistant = Assistant(dossier / "assistant.json", systeme_assistant or Systeme(dossier, lambda: demander_fichier(), volume=lambda: melangeur.etat()["general"]),
                           lambda etat: fenetre.run_js(f"recevoirAssistant({json.dumps(etat)})"))
+    accueillir(assistant, dossier)
     maj = MisesAJour(dossier / "maj.json", lambda etat: fenetre.run_js(f"recevoirMaj({json.dumps(etat)})"),
                      **{"en_jeu": lambda: plein_ecran() or any(a["canal"] == "jeu" for a in melangeur.etat()["applis"]), **(options_maj or {})})
-    liens = {"assistant": assistant, "maj": maj, "batterie": batterie, "regler_spectre": spectre.regler, "dire_courbe": spectre.egaliseur, "melangeur": melangeur, "micro": micro, "visible": lambda: visible(),
+    liens = {"assistant": assistant, "taille": lambda p: taille.regler(p), "maj": maj, "batterie": batterie, "regler_spectre": spectre.regler, "dire_courbe": spectre.egaliseur, "melangeur": melangeur, "micro": micro, "visible": lambda: visible(),
              "fermeture": fermeture, "menu": lambda m: setattr(zone, "menu", m),
              "prevenir": lambda *textes: prevenir(*textes),
              "veilleur": veilleur, "demander_fichier": lambda: demander_fichier(), **(options_api or {})}
@@ -112,8 +124,11 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
         titre = f"{NOM} (essai)"
     else:
         api, titre = Api(**liens), NOM
-    fenetre = webview.create_window(titre, str(page(PAGE)), js_api=api, width=1200, height=860,
-                                    min_size=(420, 520), background_color="#24121b", **options)
+    petite = assistant.ouvert_au_lancement()
+    (largeur, hauteur), (x, y), mini = au_lancement(PETITE if petite else GRANDE)
+    taille = Taille(lambda: fenetre.native.Handle.ToInt32(), petite)
+    fenetre = webview.create_window(titre, str(page(PAGE)), js_api=api, width=largeur, height=hauteur, x=x, y=y,
+                                    min_size=mini, background_color="#24121b", **options)
     creee.set()
     verrou, vue = threading.Lock(), [False]
 
@@ -210,7 +225,14 @@ def preparer_secours(systeme=None):
     f.join()
 
 
-def ouvrir(essai=None, cachee=False):
+def mettre_devant(h):
+    """Au premier plan. Passer un instant au-dessus de tout suffit pour être vu, même si Windows refuse le clavier."""
+    for ordre in (-1, -2):  # HWND_TOPMOST, puis HWND_NOTOPMOST
+        _user32.SetWindowPos(h, ordre, 0, 0, 0, 0, 0x3)  # ni taille ni place
+    _user32.SetForegroundWindow(h)
+
+
+def ouvrir(essai=None, cachee=False, devant=False):
     # Même en essai : deux mélangeurs se disputeraient les volumes de Windows.
     fin = time.monotonic() + 10
     while not reserver_instance():
@@ -223,6 +245,8 @@ def ouvrir(essai=None, cachee=False):
     if not essai:
         preparer_secours()
     fenetre = creer(essai, hidden=cachee)
+    if devant:
+        fenetre.events.shown += lambda: mettre_devant(fenetre.native.Handle.ToInt32())
     attendre_ouverture(fenetre.montrer_onde, fini=fenetre.se_ferme)
     attendre_ouverture(fenetre.quitter_onde, FERMER, fenetre.se_ferme)  # « Rendre le son », mise à jour, désinstallation
     if getattr(sys, "frozen", False) and not essai:

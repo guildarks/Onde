@@ -19,4 +19,4 @@ if __name__ == "__main__":
             sys.exit(0 if fermer(evenement=lieux.noms[0], instance=lieux.noms[1]) else 1)
         sys.exit(desinstaller(lieux, silencieux="--silencieux" in sys.argv, effacer="--effacer-reglages" in sys.argv))
     from onde.fenetre import ouvrir
-    ouvrir(cachee="--cache" in sys.argv)
+    ouvrir(cachee="--cache" in sys.argv, devant="--devant" in sys.argv)  # --devant : ouvert par l'installeur
