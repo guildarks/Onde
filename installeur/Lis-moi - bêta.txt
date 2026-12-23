@@ -63,7 +63,7 @@ Paramètres de Windows, Applications, Onde. Choisis « Garder mes réglages »
 
 UN PROBLÈME ?
 
-Écris sur la page « Issues » du projet Onde, sur GitHub, avec :
+Écris sur la page « Issues » du projet Onde, sur GitHub (https://github.com/guildarks/Onde/issues), avec :
 - ce que tu faisais, ce que tu attendais et ce qui s'est passé ;
 - le nom de ton casque ;
 - le texte de la page Aide, bouton « Copier le diagnostic ». Il ne contient ni nom, ni appli, ni chemin.

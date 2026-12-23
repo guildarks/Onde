@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from onde import identite
 from onde import diagnostic, sorties
 from onde.api import Api
 
@@ -50,6 +51,11 @@ class Aide(unittest.TestCase):
         for i in re.findall(r'<button[^>]* id="(.*?)"', bloc):
             self.assertIn(f"'{i}'", PAGE)
         self.assertNotRegex(bloc, r'(?:src|href)="https?:')  # lisible hors ligne
+
+    def test_page_issues(self):
+        self.assertRegex(PAGE, r'id="ai-hi" hidden>[^<]*Issues[^<]*<span style="user-select:text"></span></p>')
+        self.assertEqual(identite.MISES_A_JOUR + identite.CLE_PUBLIQUE, "")  # mises à jour éteintes, même avec l'adresse du code
+        self.assertTrue(identite.CODE_SOURCE.startswith("https://github.com/"))
 
     def test_libelles_cites(self):
         for t in ("Comparer sans effet", "Tester ma voix", "Brancher le micro", "Micro ouvert"):

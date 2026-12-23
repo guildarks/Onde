@@ -73,7 +73,7 @@ Le résultat est dans `dist`. La même recette, pour GitHub Actions, est dans `.
 - **Onde** : GPL v3 ou plus récente (`LICENSE`).
 - **Corrections de casques** : CC BY-SA 4.0, d'après oratory1990 et RTINGS, par OPRA (`onde/corrections/LICENCE.txt`).
 - **Polices Red Hat** : OFL (`onde/web/polices/OFL.txt`).
-- **WebView2**, de Microsoft : BSD (`licences/webview2.txt`).
+- **WebView2**, de Microsoft, et **proxy_tools** : BSD (dossier `licences`).
 - **Autres composants livrés** : leurs textes sont réunis dans l'installeur et lisibles dans Onde, page Aide, « Voir les licences ».
 - **Non livrés, téléchargés après ton accord** : Equalizer APO (GPL v2 ou plus récente) et HeadsetControl (GPL v3).
 

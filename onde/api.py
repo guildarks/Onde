@@ -619,7 +619,8 @@ class Api:
             dossier = None
         return {"diagnostic": diagnostic.rediger(dossier, self._lire_appareils(), self.assistant_etat()["etape"]),
                 "sauvegarde": any((self._reglages.parent / "sauvegarde-du-son").glob("*/sauvegarde.json")),
-                "identite": f"{identite.NOM} {__version__}, {identite.EDITEUR}. Licence {identite.LICENCE}.", "licences": LICENCES.is_file()}
+                "identite": f"{identite.NOM} {__version__}, {identite.EDITEUR}. Licence {identite.LICENCE}.", "licences": LICENCES.is_file(),
+                "issues": identite.CODE_SOURCE and identite.CODE_SOURCE + "/issues"}
 
     @_expose
     def ouvrir_dossier(self, quoi):

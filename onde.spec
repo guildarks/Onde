@@ -33,7 +33,7 @@ def licences():
     textes = [f"{nom} : {identite['licence']}\nComposants livrés avec {nom} :\n"]
     for d in map(distribution, COMPOSANTS):
         fichiers = [f for f in d.files if ".dist-info" in str(f) and re.search("licen|copying|notice", f.name, re.I)]
-        corps = "\n\n".join(Path(f.locate()).read_text("utf-8", "replace") for f in fichiers) or f"Licence {d.metadata['License']} ; aucun texte livré par son auteur."
+        corps = "\n\n".join(Path(f.locate()).read_text("utf-8", "replace") for f in fichiers) or Path(f"licences/{d.name}.txt").read_text("utf-8")
         textes.append(f"{'=' * 78}\n{d.name} {d.version}\n{'=' * 78}\n{corps}")
     for titre, f in (("Python", Path(sys.base_prefix) / "LICENSE.txt"), ("WebView2 (Microsoft)", Path("licences/webview2.txt")),
                      ("Polices Red Hat", Path("onde/web/polices/OFL.txt")), ("Corrections de casques", Path("onde/corrections/LICENCE.txt"))):
