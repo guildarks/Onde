@@ -1,0 +1,71 @@
+# Fabrique l'installeur sur une machine neuve. À lancer à la main (onglet Actions) ou en posant une étiquette « v… ».
+# Ne publie rien : l'installeur et son empreinte restent dans le résultat de l'exécution. Aucun secret n'est utilisé.
+name: Fabriquer Onde
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  fabriquer:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      # Actions fixées par leur commit : une étiquette peut être déplacée, pas lui.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.3"
+          architecture: x64
+
+      - name: Chercher ce qui ne doit pas être publié
+        run: python outils/chercher_prive.py
+
+      - name: Installer setuptools, empreinte vérifiée
+        run: |
+          python -c "import re; t = open('requirements.txt', encoding='utf-8').read(); open('build-setuptools.txt', 'w').write(re.search(r'^setuptools==.*?(?=^\S|\Z)', t, re.M | re.S)[0])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install --require-hashes -r build-setuptools.txt
+
+      - name: Installer les autres composants, empreintes vérifiées
+        run: python -m pip install --require-hashes --no-build-isolation -r requirements.txt
+
+      - name: Installer Inno Setup 7.1.1, empreinte vérifiée
+        run: |
+          $f = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe" -OutFile $f
+          if ((Get-FileHash $f -Algorithm SHA256).Hash -ne "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0") { throw "Empreinte d'Inno Setup différente" }
+          $p = Start-Process $f -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/PORTABLE=1", "/DIR=$env:GITHUB_WORKSPACE\.outils\inno" -Wait -PassThru
+          if ($p.ExitCode) { throw "Inno Setup : code $($p.ExitCode)" }
+
+      - name: Tests
+        run: python -m unittest discover -s tests -t .
+
+      - name: Fabriquer
+        run: python outils/fabriquer.py
+
+      - name: Écrire l'empreinte de l'installeur
+        run: |
+          $setup = Get-ChildItem dist\Onde-Setup-*.exe
+          $h = (Get-FileHash $setup -Algorithm SHA256).Hash
+          "$h  $($setup.Name)" | Tee-Object dist\SHA256.txt
+          "SHA-256 de ``$($setup.Name)`` : ``$h``" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Onde
+          if-no-files-found: error
+          path: |
+            dist/Onde-Setup-*.exe
+            dist/Lis-moi - bêta.txt
+            dist/SHA256.txt
