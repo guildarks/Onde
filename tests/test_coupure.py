@@ -48,6 +48,12 @@ class CoupureTest(unittest.TestCase):
         c._faire(lambda: None)  # première lecture faite
         return c
 
+    def attendre(self, vrai):
+        fin = time.monotonic() + 5
+        while not vrai():
+            self.assertLess(time.monotonic(), fin, "trop long")
+            time.sleep(0.02)
+
     def ecrit(self):
         return json.loads(self.fichier.read_bytes())
 
@@ -121,10 +127,9 @@ class CoupureTest(unittest.TestCase):
     def test_changements_faits_dans_windows(self):
         c = self.ouvrir()
         self.a._muet = self.b._muet = True
-        time.sleep(0.8)
-        self.assertTrue(c.etat()["coupe"])
+        self.attendre(lambda: c.etat()["coupe"])
         self.a._muet = self.b._muet = False
-        time.sleep(0.8)
+        self.attendre(lambda: len(self.cartes) == 2)
         self.assertEqual([t for t, _ in self.cartes], ["Micro coupé", "Micro actif"])
         c.arreter()
         self.assertEqual(self.a.gestes, [])
