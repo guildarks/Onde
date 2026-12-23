@@ -54,8 +54,10 @@ class Aide(unittest.TestCase):
 
     def test_page_issues(self):
         self.assertRegex(PAGE, r'id="ai-hi" hidden>[^<]*Issues[^<]*<span style="user-select:text"></span></p>')
-        self.assertEqual(identite.MISES_A_JOUR + identite.CLE_PUBLIQUE, "")  # mises à jour éteintes, même avec l'adresse du code
-        self.assertTrue(identite.CODE_SOURCE.startswith("https://github.com/"))
+        self.assertRegex(PAGE, r'id="ai-hq">Écris à la personne qui t\'a donné Onde')  # montré tant que l'adresse est vide
+        self.assertIn("$('ai-hi').hidden=!r.issues;$('ai-hq').hidden=!!r.issues;", PAGE)
+        self.assertEqual(identite.MISES_A_JOUR + identite.CLE_PUBLIQUE, "")  # mises à jour éteintes
+        self.assertEqual(identite.CODE_SOURCE, "")  # dépôt privé : la page Issues y est invisible. À remplir pour la version publique
 
     def test_libelles_cites(self):
         for t in ("Comparer sans effet", "Tester ma voix", "Brancher le micro", "Micro ouvert"):

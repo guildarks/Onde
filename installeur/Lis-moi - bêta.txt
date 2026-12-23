@@ -16,7 +16,7 @@ Il faut Windows 11 ou 10 en 64 bits, et Internet. Windows 10 n'a jamais été es
 
 ALERTE DE WINDOWS
 
-« Éditeur inconnu » ou « Windows a protégé votre ordinateur » : Onde n'a pas de signature payante. Continue seulement si le fichier vient de la page GitHub du projet ou de la personne qui te l'a proposé. Pour le vérifier, ouvre PowerShell dans son dossier et tape :
+« Éditeur inconnu » ou « Windows a protégé votre ordinateur » : Onde n'a pas de signature payante. Continue seulement si le fichier vient directement de la personne qui te l'a proposé. Pour le vérifier, ouvre PowerShell dans son dossier et tape :
 Get-FileHash Onde-Setup-{VERSION}.exe
 Le résultat doit être :
 {SHA256}
@@ -63,7 +63,7 @@ Paramètres de Windows, Applications, Onde. Choisis « Garder mes réglages »
 
 UN PROBLÈME ?
 
-Écris sur la page « Issues » du projet Onde, sur GitHub (https://github.com/guildarks/Onde/issues), avec :
+Écris à la personne qui t'a donné Onde, avec :
 - ce que tu faisais, ce que tu attendais et ce qui s'est passé ;
 - le nom de ton casque ;
 - le texte de la page Aide, bouton « Copier le diagnostic ». Il ne contient ni nom, ni appli, ni chemin.

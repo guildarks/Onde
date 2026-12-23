@@ -48,6 +48,8 @@ a = Analysis(["lancer.pyw"], pathex=["."],
                     ("onde/corrections", "onde/corrections"), ("onde/identite.json", "onde"), (licences(), "onde"), ("onde/secours/rendre-le-son.ps1", "onde/secours")],
              hiddenimports=["comtypes.gen.UIAutomationClient"],
              excludes=["tkinter", "unittest", "pydoc", "test", "PyInstaller"])
+# Fournis par Windows 10 et 11 ; la machine de GitHub en a des copies que PyInstaller embarquerait.
+a.binaries = [b for b in a.binaries if not re.match(r"(api-ms-win-.*|ucrtbase)\.dll$", Path(b[0]).name, re.I)]
 exe = EXE(PYZ(a.pure), a.scripts, [], exclude_binaries=True, name=nom, contents_directory=f"v{version}", icon="onde/onde.ico", version=infos,
           console=False, upx=False)
 COLLECT(exe, a.binaries, a.datas, name=nom, upx=False)
