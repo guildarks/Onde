@@ -1,0 +1,9 @@
+.venv/
+.outils/
+build/
+dist/
+__pycache__/
+*.key
+*.pem
+corrections-perso.json
+cle*.json
