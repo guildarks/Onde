@@ -1,4 +1,6 @@
+import importlib.util
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +28,12 @@ class Nom(unittest.TestCase):
         t = PAGE.read_text("utf-8")
         t = t[t.index("</style>"):]
         self.assertEqual([t[max(0, m.start() - 40):m.end() + 5] for m in identite._FINES.finditer(t)], [], "lancer outils/espaces.py")
+
+    def test_licence_webview2_de_la_bonne_version(self):
+        texte = (Path(__file__).parents[1] / "licences" / "webview2.txt").read_text("utf-8")
+        version = re.match(r"WebView2 \(Microsoft\) (\S+) ", texte)[1]
+        dll = Path(importlib.util.find_spec("webview").origin).parent / "lib" / "Microsoft.Web.WebView2.Core.dll"
+        self.assertIn(version.encode("utf-16-le"), dll.read_bytes(), "pywebview a changé : reprendre la licence du paquet officiel")
 
     def test_fichier_complet(self):
         d = json.loads((Path(identite.__file__).parent / "identite.json").read_text("utf-8"))
