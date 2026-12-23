@@ -20,7 +20,7 @@ from pycaw.api.mmdeviceapi import IMMDevice
 
 from .config_apo import NIVEAU_VOIX, Effets, coefficients, filtres, gain_db, preampli_voix
 from .sessions import texte_com
-from .spectre import ECHELLE_VOIX, IMAGES_PAR_SECONDE, Analyse, Facteur, IAudioCaptureClient, format_mixage, peripherique
+from .spectre import IMAGES_PAR_SECONDE, Accord, Analyse, Facteur, IAudioCaptureClient, format_mixage, peripherique
 from .voix import analyser, au_meme_volume, portrait
 
 DUREE_TEST = 15.0  # s au plus : l'utilisateur arrête quand il veut
@@ -541,7 +541,8 @@ class _Seance:
             self._analyses = None
             return
         if self._analyses is None:
-            self._analyses = Analyse(frequence, **ECHELLE_VOIX), Analyse(frequence, **ECHELLE_VOIX)
+            self._analyses = Analyse(frequence), Analyse(frequence)
+            self._accord = Accord(frequence)
             self._echeance = self._image = maintenant
         apres, sans = self._analyses
         if self._phase == "rejoue":
@@ -558,9 +559,12 @@ class _Seance:
         if maintenant < self._echeance:
             return
         self._echeance = max(self._echeance + 1 / IMAGES_PAR_SECONDE, maintenant - 1 / IMAGES_PAR_SECONDE)
-        barres = apres.barres(n, maintenant - self._image)
+        for a in (apres, sans):
+            a.avancer(maintenant - self._image)
+        gain = self._accord.gain(apres.niveaux, sans.niveaux, maintenant - self._image) if self._a_brut else 1
+        barres = apres.hauteurs(n, gain)
         if self._a_brut:
-            barres += sans.barres(n, maintenant - self._image, SANS)
+            barres += sans.hauteurs(n, SANS)
         self._image = maintenant
         if barres != self._barres:
             self._barres = barres

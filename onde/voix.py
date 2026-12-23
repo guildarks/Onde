@@ -14,7 +14,7 @@ import numpy as np
 from . import reglages as fichiers
 from .config_apo import OREILLE, Effets, filtres, gain_db
 from .correction import FREQUENCES, LIMITE, bandes
-from .spectre import ECHELLE_VOIX, Analyse
+from .spectre import BAS, PLAGE, Analyse
 
 CENTRES = (100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000)
 _GRAVE = (35.8, 38.1, 36.1, 36.5, 37.1, 36.4, 37.7, 37.0, 34.0, 28.0, 24.5, 24.1, 21.6, 17.0, 16.3, 13.3, 11.3, 8.8, 6.7, 4.7, 3.3, 0.1, -0.3)  # hommes
@@ -122,7 +122,7 @@ def _barres_moyennes(x, frequence, echelle, gain=1):
 
 
 def portrait(x, frequence, gain=1):
-    return np.round(_barres_moyennes(x, frequence, ECHELLE_VOIX, gain)).astype(int).tolist() if len(x) >= frequence else None
+    return np.round(_barres_moyennes(x, frequence, {}, gain)).astype(int).tolist() if len(x) >= frequence else None
 
 
 @functools.lru_cache(maxsize=8)
@@ -133,7 +133,7 @@ def reference(genre, frequence):
     db = np.interp(np.log2(np.maximum(f, 1)), np.log2(CENTRES), REFERENCES[genre])
     x = np.fft.irfft(np.fft.rfft(np.random.default_rng(1).standard_normal(n)) * 10 ** (db / 20), n)
     y = _barres_moyennes(x / x.std() * 0.05, frequence, {"bas": -225, "plage": 180})  # assez large pour ne rien couper
-    y = (y / 255 * 180 - 225 - ECHELLE_VOIX["bas"]) / ECHELLE_VOIX["plage"] * 255
+    y = (y / 255 * 180 - 225 - BAS) / PLAGE * 255
     milieux = 20 * 1000 ** ((np.arange(BARRES) + 0.5) / BARRES)
     return [round(float(v), 1) if CENTRES[0] <= m <= min(CENTRES[-1], frequence / 2.2) else None for v, m in zip(y, milieux)]
 

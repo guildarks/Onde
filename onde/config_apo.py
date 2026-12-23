@@ -36,6 +36,7 @@ PAROLE = dict(zip(
 OREILLE = Bande("highshelf", 1682, 4)  # pondération K (ITU-R BS.1770), sans son coupe-bas
 # Musique type, pour estimer le volume perçu : niveau par sixième d'octave, en baisse vers les aigus et sous 60 Hz.
 MUSIQUE = {f: -1.5 * max(0, math.log2(f / 125)) - 4 * max(0, math.log2(60 / f)) for f in (20 * 2 ** (i / 6) for i in range(60))}
+GRAVES, MAXIMUM = 250, 12  # Hz, dB : sous cette fréquence, « Basses renforcées » ne fait jamais dépasser ce gain
 COTES = 0.15  # part des côtés (gauche moins droite) dans cette musique : l'élargissement ne monte qu'eux
 # Volume de voix visé pour tous les profils du micro, par rapport au micro brut. Plus haut, les profils qui montent
 # beaucoup une bande ne pourraient pas suivre sans risque de saturation : tout profil fourni doit y tenir (testé).
@@ -127,6 +128,40 @@ def volume_percu(bandes, effets=Effets()):
     change = 10 * math.log10(energie(lambda f: sum(gain_db(b, f) for b in liste)) / energie(lambda f: 0))
     change += 10 * math.log10((1 + COTES * (1 + effets.largeur) ** 2) / (1 + COTES))
     return min(0.0, math.floor(round((preampli(bandes, effets) + change) * 10, 6)) / 10) or 0.0
+
+
+def doser_basses(bandes, effets):
+    """Les mêmes effets, « Basses renforcées » réduites pour que le total ne dépasse pas +12 dB dans les graves.
+
+    Avec la correction de casque la plus forte, et sans elle : le réglage reste le même quand la sortie change.
+    Des bandes déjà au-dessus à elles seules restent telles quelles : c'est un choix, et l'effet n'ajoute alors rien.
+    """
+    if not effets.basses:
+        return effets
+    points = [5 * (GRAVES / 5) ** (i / 59) for i in range(60)]
+    listes = [filtres([*bandes, *siens], effets._replace(basses=0)) for siens in ((), *(l for _, l in effets.propres))]
+    autres = [[sum(gain_db(b, f) for b in liste) for f in points] for liste in listes]
+    pire = [max(g) for g in zip(*autres)]
+    possible = next((g for g in range(int(round(90 * effets.basses, 6)), 0, -1)  # par dixième de dB
+                     if all(p + gain_db(Bande("lowshelf", 90, g / 10), f) <= MAXIMUM for p, f in zip(pire, points))), 0)
+    return effets if possible == int(round(90 * effets.basses, 6)) else effets._replace(basses=possible / 90)
+
+
+def causes(bandes, effets, ici):
+    """[(nom, dB)] : ce que chaque réglage coûte en volume. ici : bandes et correction du casque.
+
+    Pour un effet, ce que le couper rendrait ; pour les bandes, leur préampli à elles seules.
+    """
+    total = preampli(ici, doser_basses(bandes, effets))
+    essais = [("bandes", -preampli(bandes))]
+    for nom in ("basses", "voix", "largeur"):
+        if getattr(effets, nom):
+            sans = effets._replace(**{nom: 0})
+            essais.append((nom, preampli(ici, doser_basses(bandes, sans)) - total))
+    if len(ici) > len(bandes):
+        sans = effets._replace(propres=())
+        essais.append(("correction", preampli(bandes, doser_basses(bandes, sans)) - total))
+    return sorted(((n, round(v, 1)) for n, v in essais if v >= 0.5), key=lambda c: -c[1])
 
 
 def preampli_voix(bandes, effets=Effets(), fe=None):

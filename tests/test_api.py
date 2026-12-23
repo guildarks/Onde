@@ -97,8 +97,26 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(suite, sorted(suite))  # remonte sans saut
         self.assertTrue(self.neutre("onde.txt"))
         self.api = self.creer(lambda: self.apo)
-        self.assertEqual(self.api.appliquer({**ETAT, "by": True, "plein": True}), {"preampli": 0})
+        self.assertEqual(self.api.appliquer({**ETAT, "by": True, "plein": True})["preampli"], 0)
         self.assertTrue(self.neutre("onde.txt"))
+
+    def test_effets_limites_et_causes_de_la_baisse(self):
+        """Le réglage de l'utilisateur en 0.43 : -17 dB sans explication."""
+        self.brancher_tout()
+        graves = [{"t": "lowshelf", "f": 33, "g": 12, "q": 1}, {"t": "peaking", "f": 61, "g": 8, "q": 1}]
+        r = self.api.appliquer({**ETAT, "b": graves, "fx": [[True, 55], [False, 40], [False, 35]]})
+        self.assertEqual((r["basses"], r["effets"]), (0, []))
+        self.assertNotIn("Fc 90 Hz", (self.apo / "onde.txt").read_text())
+        self.assertEqual([c[0] for c in r["causes"]], ["bandes"])
+        r = self.api.appliquer({**ETAT, "b": graves[1:], "fx": [[True, 100], [True, 100], [False, 35]]})
+        self.assertEqual(r["causes"][0][0], "bandes")
+        self.assertIn("basses", [c[0] for c in r["causes"]])
+        self.assertTrue(0 < r["basses"] < 9)
+        self.assertEqual([e["f"] for e in r["effets"]], [90, 3000])
+        self.assertAlmostEqual(r["effets"][0]["g"], r["basses"])
+        r = self.api.appliquer(ETAT)  # 9,6 dB de baisse, effet entier : rien à expliquer
+        self.assertEqual((r["basses"], r["causes"]), (None, []))
+        self.assertEqual(self.api.appliquer_micro(ETAT)["effets"], [])
 
     def test_arret_de_windows_pendant_la_descente(self):
         self.brancher_tout()

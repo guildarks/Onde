@@ -4,9 +4,11 @@ import unittest
 
 import numpy as np
 
-from onde.config_apo import Bande, Effets, coefficients, filtres, preampli, volume_percu
-from onde.micro import ECHELLE_VOIX
-from onde.spectre import Analyse, Spectre, reponse
+from onde.config_apo import Bande, Effets, coefficients, filtres, preampli, preampli_voix, volume_percu
+from onde.micro import SANS
+from onde.spectre import VOIX_NORMALE, Accord, Analyse, Cadrage, Spectre, reponse, taille
+from onde.voix import REFERENCES
+from tests.voix_fabriquee import fabriquer
 
 
 def sinus(f, fe, n, niveau=1.0):
@@ -24,7 +26,7 @@ class AnalyseTest(unittest.TestCase):
                 self.assertLessEqual(abs(b.index(max(b)) - attendue), 3, (fe, f))
 
     def test_niveau_comme_web_audio(self):
-        a = Analyse(48000)
+        a = Analyse(48000, bas=-90)
         a.ajouter(sinus(1500, 48000, 48000, 0.01))  # -40 dB, pile sur une raie
         # Blackman : pic à 0,42/2 de l'amplitude, soit -53,6 dB ; (90-53,6)/60*255 = 155
         self.assertAlmostEqual(max(a.barres(120, 10)), 155, delta=1)
@@ -80,7 +82,7 @@ class SansEgaliseurTest(unittest.TestCase):
             pre = preampli(bandes, effets)
             apres, avant = Analyse(48000), Analyse(48000)
             y = egaliser(x, bandes, effets, pre).mean(axis=0)
-            cible = volume_percu(bandes, effets)  # même volume que « Comparer sans effet »
+            cible = volume_percu(bandes, effets)
             gain = 10 ** ((cible - pre) / 20) / reponse(filtres(bandes, effets), 48000)
             ecarts = []
             for i in range(0, 48000, 800):  # une seconde, à 60 images par seconde
@@ -92,8 +94,118 @@ class SansEgaliseurTest(unittest.TestCase):
             self.assertLess(ecart[28:].max(), 0.5, effets)  # dès 100 Hz
             self.assertLess(ecart[8:28].max(), 1, effets)  # plus bas, une barre ne contient qu'une ou deux raies
 
-    def test_meme_echelle_pour_le_casque_et_le_micro(self):
-        self.assertEqual(Analyse(48000)._plage, ECHELLE_VOIX["plage"])
+
+def filtrer(x, liste, pre):
+    n = 2 * len(x)
+    h = np.interp(np.fft.rfftfreq(n, 1 / 48000), np.fft.rfftfreq(taille(48000), 1 / 48000), reponse(liste, 48000))
+    return np.fft.irfft(np.fft.rfft(x, n) * h, n)[:len(x)] * 10 ** (pre / 20)
+
+
+def page_micro(x, bandes, effets):
+    """Ce que la page Micro dessine : l'enregistrement après l'égaliseur, puis le micro brut (micro._dessiner)."""
+    y, apres, sans, images = filtrer(x, filtres(bandes, effets), preampli_voix(bandes, effets)), Analyse(48000), Analyse(48000), []
+    accord = Accord(48000)
+    for i in range(0, len(x) - 799, 800):
+        apres.ajouter(y[i:i + 800])
+        sans.ajouter(x[i:i + 800])
+        for a in (apres, sans):
+            a.avancer(1 / 60)
+        images.append(apres.hauteurs(120, accord.gain(apres.niveaux, sans.niveaux, 1 / 60)) + sans.hauteurs(120, SANS))
+    return np.array(images)
+
+
+def page_casque(x, bandes, effets, volume=0.0):
+    """Ce que la page Égaliseur dessine du même son, joué à ce volume (dB) : la capture ne voit que le son égalisé."""
+    liste, pre = filtres(bandes, effets), preampli(bandes, effets)
+    y, analyse, cadrage = filtrer(x * 10 ** (volume / 20), liste, pre), Analyse(48000), Cadrage(48000)
+    applique, images = reponse(liste, 48000) * 10 ** (pre / 20), []
+    for i in range(0, len(x) - 799, 800):
+        analyse.ajouter(y[i:i + 800])
+        analyse.avancer(1 / 60)
+        cadrage.suivre(analyse.niveaux, applique, 1 / 60)
+        b, s = cadrage.gains(applique)
+        images.append(analyse.hauteurs(120, b) + analyse.hauteurs(120, s))
+    return np.array(images)
+
+
+def niveau(x):
+    a, c = Analyse(48000), Cadrage(48000)
+    for i in range(0, len(x) - 799, 800):
+        a.ajouter(x[i:i + 800])
+        a.avancer(1 / 60)
+        c.suivre(a.niveaux, 1, 1 / 60)
+    return c._niveau
+
+
+class CoteACoteTest(unittest.TestCase):
+    """Le même son dans les deux graphiques : la page Égaliseur et la page Micro doivent montrer la même image."""
+
+    @classmethod
+    def setUpClass(cls):
+        x = fabriquer(REFERENCES["grave"], secondes=16)
+        cls.voix = x * 10 ** ((VOIX_NORMALE - niveau(x)) / 20)
+
+    REGLAGES = (([], Effets()), ([Bande("lowshelf", 33, 12), Bande("peaking", 61, 8), Bande("highshelf", 16000, 3.5)], Effets()),
+                ([Bande("peaking", 250, -4), Bande("peaking", 4000, 6)], Effets(voix=0.5)))
+
+    def test_meme_image(self):
+        for bandes, effets in self.REGLAGES:
+            micro = page_micro(self.voix, bandes, effets)[480:]
+            for volume in (0, -17, 15):
+                ecart = abs(page_casque(self.voix, bandes, effets, volume)[480:].mean(axis=0) - micro.mean(axis=0)) * 60 / 255
+                self.assertLess(ecart.max(), 1.6, (bandes, volume, ecart.argmax()))  # dB, sur 60
+
+    def test_ni_preampli_ni_volume_n_ecrasent_les_barres(self):
+        (plat, _), (basses, e) = self.REGLAGES[:2]
+        a, b = (page_casque(self.voix, l, Effets())[480:, 120:].mean(axis=0) for l in (plat, basses))
+        self.assertLess(abs(a - b).max() * 60 / 255, 1)  # la ligne « Sans » ne dépend pas du réglage
+
+    def test_une_musique_occupe_la_hauteur_d_une_voix(self):
+        h = np.random.default_rng(5)
+        f = np.maximum(np.fft.rfftfreq(16 * 48000, 1 / 48000), 30)
+        x = np.fft.irfft(np.fft.rfft(h.standard_normal(16 * 48000)) * f ** -0.7, 16 * 48000)
+        musique = page_casque(x / x.std() * 0.15, *self.REGLAGES[1])[480:, :120]
+        voix = page_micro(self.voix, [], Effets())[480:, :120]
+        utiles = slice(28, 104)  # de 100 Hz à 8 kHz
+        ecart = (musique.mean(axis=0)[utiles].mean() - voix.mean(axis=0)[utiles].mean()) * 60 / 255
+        self.assertLess(abs(ecart), 8, ecart)
+        self.assertGreater(musique.mean(axis=0)[68:104].min(), 40)  # plus rien de vide au-dessus de 1 kHz
+        self.assertLess((musique >= 255).mean(), 0.02)
+
+    def test_changer_de_reglage_ne_fait_pas_glisser_la_ligne_sans(self):
+        c, plat, fort = Cadrage(48000), np.ones(2049), np.full(2049, 10 ** (-17 / 20))
+        son = np.full(2049, 1e-3)
+        for _ in range(600):
+            c.suivre(son, plat, 1 / 60)
+        avant = c.gains(plat)[1] * son
+        np.testing.assert_allclose(c.gains(fort)[1] * son * fort, avant)
+        np.testing.assert_allclose(c.gains(fort)[0] * son * fort, c.gains(plat)[0] * son)
+
+    def test_un_debut_presque_muet_ne_compte_pas(self):
+        """Du bruit de fond avant la musique tenait l'image 20 dB trop haut pendant plusieurs secondes."""
+        c, fort, faible = Cadrage(48000), np.full(2049, 1e-3), np.full(2049, 1e-5)
+        c.suivre(fort, 1, 1)
+        juste = c._niveau
+        for debut, puis, delai in ((faible, fort, 1), (fort, faible, 200)):  # une musique plus faible est suivie après 3 s
+            c = Cadrage(48000)
+            for son, n in ((debut, 300), (puis, delai)):
+                for _ in range(n):
+                    c.suivre(son, 1, 1 / 60)
+            self.assertAlmostEqual(c._niveau, juste - (0 if puis is fort else 40), delta=0.01)
+
+    def test_au_micro_un_profil_courant_garde_sa_hauteur(self):
+        """Le micro n'est recadré que si son préampli l'a baissé : à plat, 6 dB exactement, comme la ligne « Sans »."""
+        a, x = Accord(48000), np.full(2049, 1e-3)
+        self.assertAlmostEqual(a.gain(x / 2, x, 1 / 60) * 0.5, SANS)
+        self.assertAlmostEqual(a.gain(x * 1e-4, x * 1e-4, 1 / 60) * 0.5, SANS)  # le bruit de la pièce ne change rien
+
+    def test_silence_ne_monte_pas_l_image(self):
+        c = Cadrage(48000)
+        c.suivre(np.full(2049, 1e-3), 1, 1)
+        avant = c._niveau
+        for _ in range(600):
+            c.suivre(np.full(2049, 1e-9), 1, 1 / 60)
+        self.assertEqual(c._niveau, avant)
 
 
 class FausseCapture:
@@ -180,11 +292,12 @@ class SpectreTest(unittest.TestCase):
         s = self.creer()
         s.egaliseur(((Bande("peaking", 1000, 12),), 0))
         s.regler(40)
-        self.attendre(lambda: self.recus and max(self.recus[-1]) > 200)
+        self.attendre(lambda: self.recus and max(self.recus[-1]) > 100)
         self.assertEqual(len(self.recus[-1]), 80)
-        time.sleep(0.5)
+        time.sleep(1.2)
         r = self.recus[-1]
-        self.assertAlmostEqual((max(r[:40]) - max(r[40:])) * 60 / 255, 12, delta=0.5)
+        # Un son pur à 1 kHz : les deux tracés sont au même volume à l'oreille, donc à la même hauteur.
+        self.assertAlmostEqual((max(r[:40]) - max(r[40:])) * 60 / 255, 0, delta=0.7)
         s.egaliseur(None)
         self.attendre(lambda: len(self.recus[-1]) == 40)
 

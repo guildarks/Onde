@@ -185,6 +185,10 @@ class Assistant:
                     e.choisir(valeur is True)
             return e.etat()
 
+    def compare(self):
+        """Vrai tant que l'essai du son pilote onde.txt."""
+        return self._s.essai.pose()
+
     def silence(self, dire=True):
         """Fenêtre cachée, ou Onde qui se ferme (dire=False). Sans le verrou : ne jamais attendre un travail en cours."""
         joue = self._s.essai.etat()["joue"]

@@ -159,6 +159,10 @@ class Essai:
         return {"joue": self._lecteur.joue(), "avec": self._avec, "volume": self._volume, "erreur": self._erreur,
                 "bandes": [{"t": b.type, "f": b.f, "g": b.g, "q": b.q} for b in EFFET]}
 
+    def pose(self):
+        """Vrai si onde.txt est en ce moment celui de l'essai."""
+        return self._pose is not None
+
     def jouer(self, comparer):
         """comparer : onde.txt suit « Sans » et « Avec ». Sinon il n'est pas touché."""
         self.arreter()

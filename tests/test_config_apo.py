@@ -4,7 +4,7 @@ import re
 import unittest
 from pathlib import Path
 
-from onde.config_apo import NIVEAU_VOIX, OREILLE, PAROLE, Bande, Effets, gain_db, generer, preampli, preampli_voix, volume_percu
+from onde.config_apo import NIVEAU_VOIX, OREILLE, PAROLE, Bande, Effets, causes, doser_basses, filtres, gain_db, generer, preampli, preampli_voix, volume_percu
 from onde import profils
 from onde.profils import FOURNIS, bandes_du_profil
 
@@ -218,6 +218,43 @@ class VolumeDeLaVoix(unittest.TestCase):
         self.assertIn("Preamp: -6 dB", generer([], micro=guid, fe=48000))
         self.assertIn("Preamp: 0 dB", generer([]))
         self.assertNotIn("Preamp", generer([], actif=False, micro=guid))  # Onde quitté : micro brut
+
+
+class Graves(unittest.TestCase):
+    def total(self, bandes, effets, siens=()):
+        return max(sum(gain_db(b, f) for b in filtres([*bandes, *siens], effets)) for f in range(5, 250))
+
+    def test_le_cumul_s_arrete_a_12_db(self):
+        basses, correction = bandes_du_profil("Basses"), (Bande("peaking", 63, 5),)
+        for bandes in (basses, [Bande("lowshelf", 33, 11)]):
+            for voulu in (0.55, 1):
+                e = doser_basses(bandes, Effets(voulu, 0.6, style="grave"))
+                self.assertLessEqual(self.total(bandes, e), 12.01)
+                self.assertTrue(0 < e.basses <= voulu)
+                p = doser_basses(bandes, Effets(voulu, propres=(("x", correction),)))
+                # Bandes et correction peuvent dépasser seules : l'effet n'ajoute alors rien.
+                self.assertLessEqual(self.total(bandes, p, correction), max(12.01, self.total(bandes, Effets(), correction)))
+        self.assertGreater(self.total(basses, doser_basses(basses, Effets(1))), 11.7)  # pas plus réduit que nécessaire
+
+    def test_ne_touche_que_l_effet(self):
+        plat = bandes_du_profil("Plat")
+        for e in (Effets(), Effets(1), Effets(0.37, 1, 1)):
+            self.assertEqual(doser_basses(plat, e), e)
+        fortes = [Bande("lowshelf", 33, 12), Bande("peaking", 61, 8)]
+        self.assertEqual(doser_basses(fortes, Effets(0.55)).basses, 0)
+        aigus = [Bande("peaking", 4000, 12), Bande("peaking", 4100, 12)]  # au-dessus de 12 dB, mais pas dans les graves
+        self.assertEqual(doser_basses(aigus, Effets(1)).basses, 1)
+
+    def test_causes(self):
+        bandes = bandes_du_profil("Basses")
+        c = dict(causes(bandes, Effets(1, largeur=1), bandes))
+        self.assertEqual(c["bandes"], -preampli(bandes))
+        self.assertAlmostEqual(c["largeur"], 6, delta=0.15)
+        e = doser_basses(bandes, Effets(1))
+        self.assertAlmostEqual(c["basses"], preampli(bandes) - preampli(bandes, e), delta=0.1)
+        self.assertNotIn("voix", c)
+        siens = [Bande("peaking", 4000, 6)]
+        self.assertIn("correction", dict(causes([], Effets(propres=(("x", siens),)), siens)))
 
 
 class Profils(unittest.TestCase):

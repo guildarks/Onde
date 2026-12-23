@@ -15,12 +15,13 @@ from .batterie import casques
 from .correction import FREQUENCES, LIMITE, Corrections
 from .voix import REFERENCES, MaVoix, reference
 from .identite import nommer
-from .config_apo import Bande, Effets, filtres, generer, preampli, preampli_voix, volume_percu
+from .config_apo import Bande, Effets, causes, doser_basses, filtres, generer, preampli, preampli_voix, volume_percu
 from .sorties import lire_micro as _lire_micro
 from .sorties import lire_sortie as _lire_sortie
 
 REGLAGES = fichiers.DOSSIER / "reglages.json"
 LICENCES = Path(__file__).with_name("licences.txt")  # fabriqué avec Onde.exe (onde.spec)
+FORTE = 10  # dB : au-delà de cette baisse, la page dit ce qui la cause
 PAS = 0.08  # s entre deux pas vers le son neutre ; Equalizer APO fond chacun en 10 ms
 _journal = logging.getLogger(__name__)
 
@@ -106,21 +107,28 @@ class Api:
         """Calcule le préampli et, si Onde est branché, écrit onde.txt."""
         bandes, effets, actif = _lire_reglage(reglage)
         effets = effets._replace(propres=self._corrections.poses())
+        voulus, effets = effets, doser_basses(bandes, effets)
         pose, guid = (bandes, effets, actif), effets.propres and (self._sortie() or {}).get("guid")
         ici = effets.de(bandes, guid)  # avec la correction du casque de cette sortie
         reponse = {"preampli": preampli(ici, effets) if actif else 0}
-        self._courbe = (tuple(filtres(ici, effets)), volume_percu(ici, effets) - reponse["preampli"]) if actif else ((), 0)
+        siens = filtres(ici[len(bandes):], effets)
+        self._courbe = (tuple(filtres(ici, effets)), reponse["preampli"]) if actif else ((), 0)
         if actif and self._essai_correction and len(ici) > len(bandes):
             avec, sans = volume_percu(ici, effets), volume_percu(bandes, effets)
             liste, percu = (ici, avec) if self._essai_correction == "avec" else (bandes, sans)
             # Les deux au volume du plus faible : on ne fait que baisser, donc jamais de saturation.
             pre = math.floor(round((preampli(liste, effets) + min(avec, sans) - percu) * 10, 6)) / 10
             pose = bandes, effets if liste is ici else effets._replace(propres=()), True, None, None, None, pre
-            self._courbe = tuple(filtres(liste, effets)), min(avec, sans) - pre
+            self._courbe = tuple(filtres(liste, effets)), pre
+            siens = filtres(liste[len(bandes):], effets)
             reponse = {"preampli": pre}
         if not actif and not reglage.get("plein"):  # « Comparer sans effet », au même volume : baisser suffit, donc jamais de saturation
             reponse = {"preampli": volume_percu(ici, effets)}
             pose = [], Effets(), True, None, None, None, reponse["preampli"]
+            self._courbe = (), reponse["preampli"]
+        reponse["effets"] = _pour_la_page(siens) if actif else []
+        reponse["basses"] = round(9 * effets.basses, 1) if effets.basses != voulus.basses else None  # dB, si l'effet a été limité
+        reponse["causes"] = causes(bandes, voulus, ici) if actif and not self._essai_correction and reponse["preampli"] < -FORTE else []
         try:
             dossier = self._trouver_apo()
         except apo.ApoIntrouvable:
@@ -132,10 +140,15 @@ class Api:
         return reponse
 
     def _suivre_courbe(self, *sortie):
-        """La ligne « Sans l'égaliseur » n'est tracée que là où la capture se fait après Equalizer APO : mesuré en SFX/MFX seulement."""
+        """La ligne « Sans l'égaliseur » suppose la capture après Equalizer APO. Mesuré en SFX/MFX et en SFX/EFX.
+
+        EFX est le dernier étage de Windows : prise après lui, la capture l'est aussi après tous les autres.
+        """
         if sortie:
             self._mode = sortie[0] and sortie[0].get("apo") and sortie[0].get("mode")
-        self._dire_courbe(self._courbe if self._branche and self._mode == "SFX/MFX" else None)
+        connu = self._mode and set(self._mode.split("/")) <= {"LFX", "GFX", "SFX", "MFX", "EFX"}
+        essai = self._assistant and self._assistant.compare()  # onde.txt suit alors l'essai du son, pas ce réglage
+        self._dire_courbe(self._courbe if self._branche and connu and not essai else None)
 
     def _etat_correction(self, sortie):
         return self._corrections.etat(sortie["guid"]) if sortie and sortie.get("guid") else None
@@ -179,7 +192,7 @@ class Api:
         fe = micro and micro.get("frequence")
         bandes, effets = self._avec_ma_voix(reglage, bandes, effets, micro)
         ici = effets.de(bandes, micro and micro["guid"])
-        reponse = {"preampli": preampli_voix(ici, effets, fe)}
+        reponse = {"preampli": preampli_voix(ici, effets, fe), "effets": _pour_la_page(filtres(ici[len(bandes):], effets, fe))}
         if self._micro:
             self._micro.reglage = ici, effets._replace(propres=())
         try:
@@ -521,7 +534,9 @@ class Api:
 
     @_expose
     def assistant_essai(self, geste, valeur=None):
-        return self._assistant.essai(geste, valeur)
+        r = self._assistant.essai(geste, valeur)
+        self._suivre_courbe()
+        return r
 
     @_expose
     def maj(self, geste=None, valeur=None):
@@ -608,6 +623,10 @@ def _attenuer(reglage, k):
     return ([b._replace(g=b.g * k) for b in bandes],
             effets._replace(basses=effets.basses * k, voix=effets.voix * k, largeur=effets.largeur * k,
                             propres=tuple((a, tuple(b._replace(g=b.g * k) for b in l)) for a, l in effets.propres)), *reste)
+
+
+def _pour_la_page(filtres_):
+    return [{"t": b.type, "f": b.f, "g": b.g, "q": b.q} for b in filtres_]
 
 
 def _lire_reglage_micro(r):

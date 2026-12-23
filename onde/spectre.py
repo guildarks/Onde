@@ -1,7 +1,8 @@
 """Spectre en direct de la sortie Windows par défaut, capturée en WASAPI loopback.
 
 Le son reste en mémoire, le temps d'une analyse : rien n'est écrit sur le disque.
-La capture se fait après Equalizer APO : la ligne « Sans l'égaliseur » se calcule, en divisant par la courbe appliquée.
+La capture se fait après Equalizer APO, et avant le volume de Windows : la ligne « Sans l'égaliseur » se calcule, en
+divisant par la courbe appliquée. Cadrage remonte l'image, jamais le son, à la hauteur d'une voix normale.
 """
 import contextlib
 import ctypes
@@ -18,12 +19,15 @@ from pycaw.api.endpointvolume import IAudioMeterInformation
 from pycaw.api.mmdeviceapi import IMMDevice, IMMDeviceEnumerator
 from pycaw.constants import CLSID_MMDeviceEnumerator
 
-from .config_apo import coefficients
+from .config_apo import NIVEAU_VOIX, OREILLE, coefficients
 from .sessions import texte_com
 
 IMAGES_PAR_SECONDE = 60
 SILENCE = 0.1  # s sans aucun paquet : WASAPI n'envoie rien quand aucune appli ne joue
-ECHELLE_VOIX = {"bas": -105, "plage": 60}  # une voix est plus faible qu'une musique, surtout dans les aigus
+BAS, PLAGE = -105, 60  # dB : l'échelle de tous les graphiques, réglée pour une voix
+VOIX_NORMALE = -41  # dB, dans l'unité de Cadrage : moyenne de quatre vraies voix à -26 dB, niveau nominal de l'UIT-T P.56
+MEMOIRE = 8  # s : durée sur laquelle le niveau de la musique est moyenné, assez longue pour ne pas gommer ses nuances
+PORTE, PAUSE = 20, 3  # dB, s : une pause ne compte pas dans ce niveau, sauf si elle dure (musique vraiment plus faible)
 SOMMEIL = 10  # s de silence avant d'arrêter le flux, qui peut empêcher la mise en veille du PC
 
 _journal = logging.getLogger(__name__)
@@ -159,12 +163,9 @@ def reponse(liste, frequence):
 
 
 class Analyse:
-    """Hauteurs de barres, de 0 à 255, comme l'analyseur Web Audio de la maquette. bas, plage : échelle en dB.
+    """Hauteurs de barres, de 0 à 255, comme l'analyseur Web Audio de la maquette. bas, plage : échelle en dB, la même pour le casque et la voix."""
 
-    60 dB partout, pour le casque comme pour la voix (ECHELLE_VOIX, plus bas) : un écart y a la même hauteur.
-    """
-
-    def __init__(self, frequence, bas=-90, plage=60):
+    def __init__(self, frequence, bas=BAS, plage=PLAGE):
         self._frequence, self._bas, self._plage = frequence, bas, plage
         self._n = n = taille(frequence)
         t = 2 * np.pi * np.arange(n) / n
@@ -190,6 +191,11 @@ class Analyse:
         garde = 0.82 ** (duree * 60)  # la maquette lisse de 0,82 à 60 images par seconde
         self._lisse = garde * self._lisse + (1 - garde) * niveau
 
+    @property
+    def niveaux(self):
+        """Amplitude lissée de chaque raie."""
+        return self._lisse
+
     def hauteurs(self, nombre, gain=1):
         """gain : un nombre, ou une valeur par raie (voir reponse)."""
         db = 20 * np.log10(np.maximum(self._lisse * gain, 1e-10))
@@ -200,6 +206,72 @@ class Analyse:
         plages[::2], plages[1::2] = bords[:-1], bords[1:] + 1
         plages = np.minimum(plages, len(octets) - 1)
         return np.maximum.reduceat(octets, plages)[::2].astype(int).tolist()
+
+
+def oreille(frequence):
+    """Poids de chaque raie dans le volume perçu (pondération K)."""
+    f = np.fft.rfftfreq(taille(frequence), 1 / frequence)
+    return reponse([OREILLE], frequence) ** 2 / (1 + (38.1 / np.maximum(f, 1)) ** 2) ** 2 * (f >= 20)
+
+
+class Accord:
+    """Le même cadrage pour le micro, où les deux sons sont captés : ses barres au volume perçu de sa ligne « Sans ».
+
+    Sans lui, un réglage dont le préampli évite la saturation écraserait les barres. Mesuré, donc juste même si l'égaliseur n'agit pas.
+    """
+
+    def __init__(self, frequence):
+        self._oreille, self._ecart, self._age = oreille(frequence), 0.0, 0.0
+
+    def gain(self, apres, brut, duree):
+        """Gain d'affichage des barres. apres, brut : amplitudes de chaque raie, avec et sans l'égaliseur."""
+        a, b = ((x ** 2 * self._oreille).sum() for x in (apres, brut))
+        if a > 1e-12 and b > 10 ** ((VOIX_NORMALE - 25) / 10):  # pendant que la voix parle, pas sur le bruit de la pièce
+            self._age += duree
+            self._ecart += min(1, duree / min(self._age, 1)) * (10 * np.log10(b / a) + NIVEAU_VOIX - self._ecart)
+        return 10 ** (np.clip(self._ecart, -15, 15) / 20)
+
+
+class Cadrage:
+    """Gains d'affichage du casque : barres et ligne « Sans » au même volume à l'oreille, celui de la ligne « Sans » d'une voix normale.
+
+    Suit lentement le son d'origine, égaliseur retiré : changer de réglage ne déplace pas l'image, et ni le préampli
+    ni le volume d'une appli ne l'écrasent. Le son, lui, n'est jamais modifié.
+    """
+
+    def __init__(self, frequence):
+        self._oreille = oreille(frequence)
+        self._niveau, self._forme, self._age, self._bas = 0.0, None, 0.0, 0.0
+
+    def oublier(self):
+        """Après un long silence, le son suivant peut avoir un tout autre volume."""
+        self._age = 0.0
+
+    def suivre(self, niveau, applique, duree):
+        """niveau : amplitude de chaque raie captée ; applique : ce qu'Equalizer APO lui a fait, préampli compris."""
+        p = (niveau / applique) ** 2 * self._oreille
+        total = p.sum()
+        if total < 1e-12:  # rien d'audible
+            return
+        db = 10 * np.log10(total)
+        self._bas = self._bas + duree if self._forme is not None and db < self._niveau - PORTE else 0.0
+        if 0 < self._bas < PAUSE:
+            return
+        if self._bas or self._forme is not None and db > self._niveau + PORTE:  # autre son : ne pas traîner le niveau d'avant
+            self._forme, self._age = None, 0.0
+        self._age += duree
+        part = min(1, duree / min(self._age, MEMOIRE))  # simple moyenne au début, puis moyenne glissante
+        if self._forme is None:
+            self._niveau, self._forme = db, p / total
+        self._niveau += part * (db - self._niveau)
+        self._forme = self._forme + part * (p / total - self._forme)
+
+    def gains(self, applique):
+        """(gain des barres, gain de la ligne « Sans »), à multiplier par le son capté."""
+        if self._forme is None:
+            return 1.0, 1 / applique
+        sans = 10 ** ((VOIX_NORMALE + NIVEAU_VOIX - self._niveau) / 20)
+        return sans / np.sqrt((self._forme * applique ** 2).sum() / self._forme.sum()), sans / applique
 
 
 class Spectre:
@@ -224,7 +296,7 @@ class Spectre:
         self._changer(nombre=min(1000, max(0, int(nombre))))
 
     def egaliseur(self, courbe):
-        """(filtres, dB) appliqués au son capturé ; dB : ce qu'il faut ajouter, filtres retirés, pour le même volume. None : pas de ligne « Sans ».
+        """(filtres, préampli) appliqués au son capturé. None : inconnus, donc pas de ligne « Sans ».
 
         L'élargissement n'y compte pas : il ne change pas la somme des deux côtés, la seule analysée.
         """
@@ -266,10 +338,11 @@ class Spectre:
         """Rend la main quand le spectre est coupé ou quand Windows change de sortie."""
         capture = self._ouvrir()
         try:
-            analyse = Analyse(capture.frequence)
+            analyse, cadrage = Analyse(capture.frequence), Cadrage(capture.frequence)
             avant = dernier_son = verifie = time.monotonic()
             vide = endormi = False
-            courbe = but = sans = None
+            courbe, applique, gains = None, np.ones(taille(capture.frequence) // 2 + 1), None
+            change = -1.0
             echeance = time.perf_counter()
             while self._actif.is_set():
                 # Cadence tenue sur une échéance ; en retard, on repart de maintenant, sans rattraper.
@@ -285,8 +358,10 @@ class Spectre:
                         continue
                     capture.reprendre()
                     endormi, avant, dernier_son = False, maintenant, maintenant
+                    cadrage.oublier()
                 son = capture.lire()
-                if son is not None and son.any():
+                joue = son is not None and son.any()
+                if joue:
                     analyse.ajouter(son)
                     dernier_son = maintenant
                 elif maintenant - dernier_son > SILENCE:
@@ -296,13 +371,18 @@ class Spectre:
                     return
                 if self._courbe != courbe:
                     courbe = self._courbe
-                    but = 10 ** (courbe[1] / 20) / reponse(courbe[0], capture.frequence) if courbe else None
-                barres = analyse.barres(nombre, maintenant - avant)
-                if but is None:
-                    sans = None
-                else:  # suit un nouveau réglage à la vitesse des barres, sinon la ligne sauterait
-                    sans = but if sans is None else but + (sans - but) * 0.82 ** ((maintenant - avant) * 60)
-                    barres += analyse.hauteurs(nombre, sans)
+                    filtres, pre = courbe or ((), 0)
+                    applique, change = reponse(filtres, capture.frequence) * 10 ** (pre / 20), maintenant
+                analyse.avancer(maintenant - avant)
+                if joue and maintenant - change > 0.5:  # juste après un changement, le son capté est encore l'ancien
+                    cadrage.suivre(analyse.niveaux, applique, maintenant - avant)
+                buts = cadrage.gains(applique)
+                # Suit un nouveau réglage à la vitesse des barres, sinon l'image sauterait.
+                garde = 0.82 ** ((maintenant - avant) * 60)
+                gains = [b + (g - b) * garde for g, b in zip(gains, buts)] if gains else buts
+                barres = analyse.hauteurs(nombre, gains[0])
+                if courbe is not None:
+                    barres += analyse.hauteurs(nombre, gains[1])
                 avant = maintenant
                 if any(barres) or not vide:  # en silence, un seul envoi de barres à zéro
                     self._facteur.poster(barres)

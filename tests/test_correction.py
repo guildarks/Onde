@@ -145,29 +145,32 @@ class Applique(unittest.TestCase):
         reglage = {**ETAT, "fx": [[True, 80], [True, 60], [True, 50]]}
         self.api.etat()
         self.api.appliquer(reglage)
-        self.assertIsNone(self.ligne)  # capture jamais mesurée dans ce mode : pas de ligne
-        self.sortie |= {"apo": True, "mode": "SFX/MFX"}
-        self.api.sorties()
+        self.assertIsNone(self.ligne)  # Equalizer APO pas vu sur cette sortie : pas de ligne
+        for mode, trace in (("aucun", False), ("n° 9", False), ("LFX/GFX", True), ("SFX/MFX", True), ("SFX/EFX", True)):
+            self.sortie |= {"apo": True, "mode": mode}
+            self.api.sorties()
+            self.assertEqual(self.ligne is not None, trace, mode)
         self.api.regler_correction("choisir", "Marque|Essai 1|")
         self.api.regler_correction("activer", True)
 
-        def verifier(cible):
+        def verifier():
             pre, y = self.recu(CASQUE)
             self.assertTrue(all(math.isclose(a, b, abs_tol=0.02) for a, b in zip(y, courbe(self.ligne[0]))))
-            self.assertAlmostEqual(self.ligne[1] + pre, cible, delta=0.01)
+            self.assertAlmostEqual(self.ligne[1], pre, delta=0.01)
         r = _lire_reglage(reglage)
         tout, effets = [*r[0], *bandes(PERSO[5])], r[1]
         self.api.appliquer(reglage)
-        verifier(volume_percu(tout, effets))
+        verifier()
         for cote in ("avec", "sans"):
             self.api.regler_correction("comparer", cote)
             self.api.appliquer(reglage)
-            verifier(min(volume_percu(tout, effets), volume_percu(r[0], effets)))
+            verifier()
         self.api.regler_correction("comparer", None)
         self.api.appliquer({**reglage, "by": True})  # « Comparer sans effet » : la ligne se pose sur les barres
-        verifier(volume_percu(tout, effets))
+        self.assertEqual(self.ligne, ((), volume_percu(tout, effets)))
+        verifier()
         self.api.appliquer({**reglage, "by": True, "plein": True})
-        verifier(0)
+        self.assertEqual(self.ligne, ((), 0))
         self.sortie = {**self.sortie, "guid": ECRAN}
         self.api.sorties()
         self.api.appliquer(reglage)
