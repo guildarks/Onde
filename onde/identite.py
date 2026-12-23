@@ -17,7 +17,7 @@ _ELISION = re.compile(r"\b(d|qu|D|Qu)(?:'|’|&#39;)Onde\b")
 _MOT = re.compile(r"\bOnde\b(?!-| Titre| Texte|\\|/)")
 
 
-_FINES = re.compile(r"(?<=\S) (?=[:;?!»]|%(?!\w))|(?<=«) |(?<=[\d}]) (?=(?:dB|Hz|kHz|Mo|ms|s|secondes|minutes|bandes|h)\b(?!['’]))")
+_FINES = re.compile(r"(?<=\S) (?=[:;?!»]|%(?!\w))|(?<=«) |(?<=[\d}]) (?=(?:dB|Hz|kHz|Mo|ms|s(?!['’])|secondes|minutes|bandes|h)\b)")
 
 
 def espaces(texte):

@@ -378,7 +378,7 @@ function direVolume(){const mi=page=='micro',v=pre.casque,l=[];$('mvl').hidden=m
 function draw(){if(vue=='assistant')return dessinerX();direVolume();
  GE.taille();$('by').setAttribute('aria-pressed',S.by);$('cut').hidden=!S.by;demander(S.spec||page=='micro'&&!$('cvz').hidden?Math.floor(GE.W/9):0);rideau();
  $('sv').innerHTML=`${GE.axes()}<g opacity="${S.by?.3:1}">${GE.courbe(resp())}${GE.points(S.b,S.sel)}</g>`;
- const b=S.b[S.sel];$('info').textContent=`${hz(b.f)}Hz : ${db(b.g)}. ${S.by?'Sans effet':'Préampli auto : '+db(pre[page])}`.replace('kHz',' kHz').replace(/(\d)Hz/,'$1 Hz');
+ const b=S.b[S.sel];$('info').textContent=`${hz(b.f)}Hz : ${db(b.g)}. ${S.by?'Sans effet':'Préampli auto : '+db(pre[page])}`.replace('kHz',' kHz').replace(/(\d)Hz/,'$1 Hz');
 }
 // Spectre : nombre de barres demandé à Python, une tous les 9 pixels, et la page qui les reçoit. Jamais d'ouverture du micro ici.
 let nb=0,nbp='casque';const reglerSpectre=enFile(async()=>{const mi=nbp=='micro';await py('spectre',mi?0:nb);await py('spectre_micro',mi?nb:0)},100);
@@ -512,7 +512,7 @@ function refV(){const r=dessinV?.reference,v=litV()?moyV:dessinV?.voix;if(!r)ret
 async function dessinerV(lire){if(lire){moyV=null;const g=genreV,r=await py('dessin_voix',g);if(r.erreur||g!==genreV)return;dessinV=r}
  if($('cvz').hidden||!GC.taille())return;const lit=litV();if(!lit&&!ecouteV()&&dessinV?.voix)GC.barres(dessinV.voix,dessinV.voix.length);
  const h=GC.axes()+refV()+(lit||!gV?'':GC.courbe(courbeC(gV))+GC.points(FC.map((f,i)=>({f,g:gV[i]})),choixV));if(h!==vuV){vuV=h;$('cvc').innerHTML=h}
- ecrire('cvi',gV?`${hz(FC[choixV]).replace('k',' k')}Hz : ${db(gV[choixV])}`.replace(/(\d)Hz/,'$1 Hz'):'')}
+ ecrire('cvi',gV?`${hz(FC[choixV]).replace('k',' k')}Hz : ${db(gV[choixV])}`.replace(/(\d)Hz/,'$1 Hz'):'')}
 const ajusterV=enFile(async()=>{if(gV){const r=await py('ajuster_voix',gV);if(r.erreur)dire(r.erreur,true)}},150);
 const bougerV=(i,g)=>{choixV=i;gV[i]=cl(Math.round(g*2)/2,-6,6);montrerCV()};
 GC.saisir(i=>{choixV=i;$('cvc').focus();dessinerV()},(i,_,g)=>bougerV(i,g),()=>ajusterV());
