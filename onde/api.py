@@ -1,4 +1,5 @@
 """Fonctions appelées par l'interface. Chacune rend un dictionnaire, avec "erreur" en cas d'échec."""
+import contextlib
 import functools
 import logging
 import math
@@ -7,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, applis, carte, diagnostic, identite, sorties
+from . import __version__, applis, carte, diagnostic, ecoute, identite, sorties
 from . import demarrage as _demarrage
 from . import installation_apo as apo
 from . import reglages as fichiers
@@ -79,6 +80,8 @@ class Api:
         self._ecriture = threading.Lock()  # à part : quitter ne doit pas attendre un appel lent à Windows
         self._poses = {}  # {fichier: réglage qu'Equalizer APO applique}
         self._quitte = self._neutre = False
+        self._pause, self._casque_texte = ecoute.Pause(), None  # égaliseur du casque coupé pendant la réécoute ; onde.txt à rendre
+        self._plat = lambda: 0  # baisse à garder alors, pour que les autres sons ne montent pas
 
     @_expose
     def etat(self):
@@ -111,6 +114,7 @@ class Api:
         pose, guid = (bandes, effets, actif), effets.propres and (self._sortie() or {}).get("guid")
         ici = effets.de(bandes, guid)  # avec la correction du casque de cette sortie
         reponse = {"preampli": preampli(ici, effets) if actif else 0}
+        self._plat = lambda: volume_percu(ici, effets)
         siens = filtres(ici[len(bandes):], effets)
         self._courbe = (tuple(filtres(ici, effets)), reponse["preampli"]) if actif else ((), 0)
         if actif and self._essai_correction and len(ici) > len(bandes):
@@ -120,6 +124,7 @@ class Api:
             pre = math.floor(round((preampli(liste, effets) + min(avec, sans) - percu) * 10, 6)) / 10
             pose = bandes, effets if liste is ici else effets._replace(propres=()), True, None, None, None, pre
             self._courbe = tuple(filtres(liste, effets)), pre
+            self._plat = lambda: min(avec, sans)
             siens = filtres(liste[len(bandes):], effets)
             reponse = {"preampli": pre}
         if not actif and not reglage.get("plein"):  # « Comparer sans effet », au même volume : baisser suffit, donc jamais de saturation
@@ -410,8 +415,66 @@ class Api:
         with self._ecriture:
             if self._quitte:  # la page ne doit pas remettre l'effet pendant qu'Onde se ferme
                 raise ValueError("Onde se ferme.")
+            if fichier == apo.FICHIER_ONDE:
+                if self._pause.ouverte:
+                    self._casque_texte = texte
+                    texte = ecoute.envelopper(texte, self._plat())
+                else:
+                    ecoute.nettoyer(dossier)  # reste d'une écoute interrompue par une coupure de courant
             apo.ecrire_onde(dossier, texte, fichier)
             self._poses[fichier] = reglage
+
+    def _ecouter_voix(self, actif, brute=True):
+        """Réécoute de la voix, appelée par le fil du micro. brute : le flux contourne les effets de Windows, sauf l'étage EFX.
+
+        Rend (sans l'égaliseur du casque ?, égaliseur coupé pour cela ?). Quand il est coupé, onde.txt est rendu à la fin, ou par
+        Windows si Onde plante (ecoute.py).
+        """
+        if not actif:
+            self._rendre_casque()
+            return True, False
+        try:
+            sortie = self._lire_sortie()
+            dossier = self._trouver_apo()
+            if not sortie or not sortie.get("apo") or not apo.include_present(dossier):
+                return True, False
+            if brute and set((sortie.get("mode") or "?").split("/")) <= {"SFX", "MFX"}:
+                return True, False
+            if self._courbe is not None and not self._courbe[0]:
+                return True, False  # déjà plat
+            with self._ecriture:
+                if self._quitte:
+                    return False, False
+                if not self._pause.ouverte:
+                    f = dossier / apo.FICHIER_ONDE
+                    texte = f.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                    self._pause.debuter(dossier)
+                    try:
+                        apo.ecrire_onde(dossier, ecoute.envelopper(texte, self._plat()))
+                    except OSError:
+                        self._pause.finir()
+                        raise
+                    self._casque_texte = texte
+            return True, True
+        except Exception as e:  # la voix se joue quand même, et la page dit que l'égaliseur s'y ajoute
+            _journal.warning("Égaliseur du casque pas coupé pour la réécoute : %s", e)
+            return False, False
+
+    def _rendre_casque(self):
+        """onde.txt comme avant l'écoute, à l'octet près, ou avec le réglage changé entre-temps."""
+        with self._ecriture:
+            if not self._pause.ouverte:
+                return
+            try:
+                dossier = self._trouver_apo()
+                if not self._quitte:  # sinon la fermeture écrit déjà le son neutre
+                    apo.ecrire_onde(dossier, self._casque_texte)
+            except (apo.ApoIntrouvable, OSError, ValueError) as e:
+                _journal.warning("onde.txt pas rendu après la réécoute : %s", e)  # le lien effacé suffit à rendre l'égaliseur
+            self._pause.finir()
+            self._casque_texte = None
+            with contextlib.suppress(apo.ApoIntrouvable, OSError):
+                ecoute.nettoyer(self._trouver_apo())
 
     def _neutraliser(self, doucement=True):
         """Son neutre, casque et micro, en quittant. reglages.json n'est pas touché : tout revient au lancement suivant.
@@ -433,6 +496,7 @@ class Api:
                 return  # Windows s'arrête : le son est déjà neutre
             time.sleep(PAS)
         self._ecrire_tous(dossier, {f: ([], Effets(), False) for f in branches}, fini=True)
+        self._rendre_casque()
 
     def _ecrire_tous(self, dossier, reglages, fini=False):
         with self._ecriture:

@@ -11,7 +11,7 @@ import time
 import winreg
 from pathlib import Path
 
-from . import assistant, demarrage, fenetre, identite, programme_apo, reglages, secours
+from . import assistant, demarrage, ecoute, fenetre, identite, programme_apo, reglages, secours
 from . import installation_apo as apo
 from .batterie import headsetcontrol
 from .melangeur import Melangeur
@@ -55,6 +55,7 @@ def rendre_config(dossier):
         apo.remettre_usine(dossier)
     for f in (apo.FICHIER_ONDE, apo.FICHIER_MICRO):
         (dossier / f).unlink(missing_ok=True)
+    ecoute.nettoyer(dossier)
 
 
 def _oublier(cle, nom):

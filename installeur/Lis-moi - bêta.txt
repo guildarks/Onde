@@ -40,6 +40,22 @@ Règle-le une fois, sinon Discord prend ta voix avant Onde et tes amis n'entende
 Si tu actives le micro, Onde te le propose à la fin de l'installation. Sinon : page Micro, bouton « Configurer Discord ». Le guide montre six réglages, un par un, puis un test. Onde ne change rien dans Discord : c'est toi qui le fais.
 
 
+TU VEUX ENTENDRE TA VOIX ?
+
+Page Micro, « Tester ma voix » ou « M'entendre en direct » : tu entends ce que les autres reçoivent, sans l'égaliseur de ton casque. Sur certains casques, Onde le coupe pendant l'écoute. Tes autres sons changent un peu, puis tout revient.
+
+
+CE QU'IL FAUT ESSAYER D'ABORD
+
+1. L'installation jusqu'à « Tout est prêt ».
+2. Un jeu et de la musique avec deux ou trois profils : le son te plaît, sans craquement ?
+3. Le micro : « Tester ma voix », puis l'avis de quelqu'un sur Discord.
+4. Quitter Onde, le rouvrir, redémarrer le PC : tes réglages sont toujours là ?
+5. Avec un casque sans fil : le niveau de batterie et la page Casque, « Essayer l'alerte ».
+
+D'ici ton retour, Onde ne change plus, sauf pour corriger des problèmes.
+
+
 DÉSINSTALLER
 
 Paramètres de Windows, Applications, Onde. Choisis « Garder mes réglages » ou « Tout supprimer ». Le son redevient neutre. Equalizer APO reste, sauf si Onde l'a installé et que tu acceptes de le retirer.

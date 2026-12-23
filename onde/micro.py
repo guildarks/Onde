@@ -25,6 +25,7 @@ from .voix import analyser, au_meme_volume, portrait
 
 DUREE_TEST = 15.0  # s au plus : l'utilisateur arrête quand il veut
 MINIMUM = 1.0  # s ; arrêté plus tôt, le test est annulé
+COUPURE = 0.15  # s laissées à Equalizer APO pour relire sa config avant la première note de voix
 DEMARRAGE = 20  # blocs joués avant de surveiller l'avance de l'écoute en direct
 SECOURS = 0.005  # s de silence ajoutées quand l'écoute en direct manque de son
 ENVOIS_PAR_SECONDE = 30
@@ -328,6 +329,7 @@ class Micro:
         self._demande_voix = None  # « Calibrer ma voix » : type de voix
         self.calibrage = None  # gains trouvés sur l'enregistrement gardé, déplacés à la main ou non, à accepter ou non
         self.portrait = None  # barres moyennes de cette lecture, sans égaliseur
+        self.casque = lambda actif, brute=True: (True, False)  # coupe l'égaliseur du casque pendant l'écoute s'il le faut (Api)
         self._voisins = voisins  # noms des autres applis qui utilisent le micro
         self.reglage = None  # (bandes, effets) appliqués au micro, pour vérifier l'enregistrement
 
@@ -470,6 +472,7 @@ class _Seance:
         self._apres, self._avant = [], []  # blocs du test
         self.appels = None  # pendant le test : blocs du mode des appels, ou pourquoi il n'y en a pas
         self._recu = self._brut = None  # enregistrement gardé : après l'égaliseur, et avant
+        self._pur, self._coupe, self._pret = None, False, 0.0  # voix sans l'égaliseur du casque ? coupé pour elle ? prêt à cette heure
         self._son, self._choix, self._joue_avec, self._position = None, "", None, 0  # ce qui est rejoué
         self._phase, self._debut, self._reglage = "", 0.0, None
         self._genre, self._calibrage = None, None  # « Calibrer ma voix » : type demandé, résultat
@@ -528,6 +531,7 @@ class _Seance:
             with m._verrou:
                 m._direct = False
             self._avis_erreur = "La sortie audio ne répond pas : l'écoute en direct est coupée."
+        self._rendre_casque()
         self._dessiner(blocs, bruts, frequence, maintenant)
         if maintenant - self._envoi >= 1 / ENVOIS_PAR_SECONDE:
             self._envoi = maintenant
@@ -594,7 +598,7 @@ class _Seance:
             "choix": self._choix if self._phase == "rejoue" else "",
             "source": self._a_brut,  # False : une saturation avant l'égaliseur ne se voit pas
             "retard": round(retard * 1000) if retard else None,
-            "sans_egaliseur": lecteur.brute if lecteur else None,
+            "sans_egaliseur": self._pur if lecteur else None, "casque_coupe": self._coupe,
             "calibrage": self._calibrage, "voix": self._genre is not None and self._phase == "enregistre",
         }
 
@@ -672,7 +676,7 @@ class _Seance:
             self._son.fill(0)
         else:
             try:
-                self._lecture = self._m._sortie(frequence)
+                self._lecture = self._ouvrir(frequence)
             except Exception as e:
                 _journal.debug("Relecture impossible : %s", e)
                 self._avis_erreur = "La sortie audio ne répond pas : impossible de rejouer ta voix."
@@ -682,7 +686,23 @@ class _Seance:
             self._phase, self._position, self._avis_erreur = "rejoue", 0, ""
         self._son, self._choix, self._joue_avec = son, choix, reglage
 
+    def _ouvrir(self, frequence):
+        """Sortie pour la voix : ce que les autres reçoivent, sans l'égaliseur du casque."""
+        sortie = self._m._sortie(frequence)
+        self._pur, self._coupe = self._m.casque(True, sortie.brute)
+        if self._coupe:
+            self._pret = time.monotonic() + COUPURE
+        return sortie
+
+    def _rendre_casque(self):
+        """L'égaliseur revient dès que plus rien ne se joue. Appelé en fin de tour : passer d'une écoute à l'autre ne le fait pas clignoter."""
+        if self._pur is not None and not (self._lecture or self._retour):
+            self._pur, self._coupe = None, False
+            self._m.casque(False)
+
     def _rejouer(self):
+        if time.monotonic() < self._pret:
+            return
         try:
             avance = self._lecture.avance()
             if self._position < len(self._son):
@@ -701,9 +721,11 @@ class _Seance:
             self._couper_retour()
             return
         if self._retour is None:
-            self._retour = Retour(self._m._sortie(frequence))
+            self._retour = Retour(self._ouvrir(frequence))
             self._avis_erreur = ""
             blocs = blocs[-1:]
+        if time.monotonic() < self._pret:
+            return
         # Après un à-coup, ou l'ouverture de la sortie, jouer tout le son accumulé garderait ce retard.
         for x, heure, _ in blocs[-2:] if len(blocs) > 3 else blocs:
             self._retour.jouer(x, heure, volume)
@@ -752,6 +774,7 @@ class _Seance:
     def fermer(self):
         self._oublier()
         self._couper_retour()
+        self._rendre_casque()
         for a in self._analyses or ():
             a.vider()
 

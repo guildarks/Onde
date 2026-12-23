@@ -124,6 +124,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
         titre = f"{NOM} (essai)"
     else:
         api, titre = Api(**liens), NOM
+    micro.casque = api._ecouter_voix
     petite = assistant.ouvert_au_lancement()
     (largeur, hauteur), (x, y), mini = au_lancement(PETITE if petite else GRANDE)
     taille = Taille(lambda: fenetre.native.Handle.ToInt32(), petite)
@@ -175,6 +176,8 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
             cacher()  # arrête aussi la musique d'essai et rend onde.txt
             if not fermeture.egaliseur_garde:
                 api._neutraliser()
+            else:
+                api._rendre_casque()
         except Exception:
             logging.getLogger(__name__).exception("Fermeture d'Onde")
         finally:
@@ -184,6 +187,8 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
         assistant.silence(dire=False)
         if not fermeture.egaliseur_garde:  # déjà fait par quitter(), sauf si Windows ferme Onde : aussitôt, alors
             api._neutraliser(doucement=False)
+        else:
+            api._rendre_casque()
         for x in (spectre, melangeur, micro, veilleur, batterie, maj, zone):
             x.arreter()
 
