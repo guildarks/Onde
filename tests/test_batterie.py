@@ -14,7 +14,7 @@ from onde.batterie import bluetooth, casques, catalogue, headsetcontrol, hid, ra
 from onde.batterie.casques import Casque
 from onde.batterie.catalogue import Modele
 from onde.batterie.modele import Mesure
-from onde.batterie.surveillance import SEUILS, Alertes, Surveillance, court, phrase, verifier
+from onde.batterie.surveillance import SEUILS, Alertes, Surveillance, phrase, verifier
 
 RAZER = Casque("usb:1532:0555", "Razer", ids=(0x1532, 0x0555))
 AUTRE = Casque("usb:1234:5678", "Autre", ids=(0x1234, 0x5678))
@@ -437,11 +437,12 @@ class AlertesTest(unittest.TestCase):
         self.assertEqual(self.suite(Alertes(s), 15, 15, 10, 10), [None, None, None, 10])
 
     def test_reglage_controle(self):
-        bon = {"seuils": SEUILS, "son": False, "position": "bas-centre", "ecran": "E2"}
+        bon = {"seuils": SEUILS, "son": False, "position": "bas-centre", "ecran": "E2", "duree": 5, "duree_grave": 0}
         self.assertEqual(verifier(bon), bon)
         ancien = verifier({"seuils": SEUILS, "son": True})  # fichier de la 0.10
         self.assertEqual((ancien["son"], ancien["position"], ancien["ecran"]), (True, "haut-droite", None))
-        for faux in ({"position": "milieu"}, {"ecran": 3}):
+        self.assertEqual((ancien["duree"], ancien["duree_grave"]), (10, 10))  # fichier d'avant la 0.45
+        for faux in ({"position": "milieu"}, {"ecran": 3}, {"duree": 7}, {"duree_grave": None}, {"duree": True}):
             with self.assertRaises(ValueError):
                 verifier({**bon, **faux})
         for v in ([20, 20, 5], [5, 10, 20], [96, 10, 5], [20, 10, 0], [20, 10, None], [20, 10.5, 5]):
@@ -706,7 +707,6 @@ class SurveillanceTest(unittest.TestCase):
         self.s.essayer(True)
         self.assertEqual([(a[0], a[1], a[2], a[3]["position"], a[4]) for a in self.alertes],
                          [("Razer", 10, False, "bas-gauche", True), ("Razer", 5, True, "bas-gauche", True)])
-        self.assertEqual(court("Razer BlackShark V2 Pro (2023)"), "Razer BlackShark V2 Pro")
 
     def test_charge_annoncee_affichee_tout_de_suite(self):
         self.mesure = Mesure(72, True)

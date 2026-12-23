@@ -1,11 +1,13 @@
+import ctypes
 import threading
+import time
 import unittest
 import uuid
 import winreg
 from unittest import mock
 
-from onde import demarrage
-from onde.carte import POSITIONS, ecrans, placer
+from onde import carte, demarrage
+from onde.carte import POSITIONS, couper, ecrans, placer
 from onde.fenetre import attendre_ouverture, demander_ouverture
 from onde.zone import Zone
 
@@ -22,6 +24,103 @@ class CarteTest(unittest.TestCase):
         liste = ecrans()
         self.assertIn("principal", liste[0]["nom"])
         self.assertEqual(len({e["id"] for e in liste}), len(liste))
+
+
+class TexteTest(unittest.TestCase):
+    def test_nom_entier_sur_deux_lignes(self):
+        nom, fin = "Razer BlackShark V2 Pro (2023)", " : 5 %"
+        self.assertEqual(couper("Casque", fin, len, 30), ["Casque : 5 %"])
+        self.assertEqual(couper(nom, fin, len, 30), ["Razer BlackShark V2 Pro", "(2023) : 5 %"])
+
+    def test_le_niveau_reste_toujours(self):
+        for nom in ("X" * 200, "Un nom de casque vraiment très long " * 6):
+            lignes = couper(nom, " : 5 %", len, 30)
+            self.assertEqual(len(lignes), 2)
+            self.assertTrue(lignes[1].endswith("… : 5 %"))
+            self.assertLessEqual(max(map(len, lignes)), 30)
+
+
+class Cartes:
+    """De vraies cartes à l'écran, aux vraies durées, avec une fausse souris."""
+
+    def setUp(self):
+        self.souris = None
+        faux = mock.patch.object(carte, "_pointeur", lambda: self.souris)
+        faux.start()
+        self.addCleanup(faux.stop)
+        self.addCleanup(self.fermer)
+
+    def fermer(self):
+        for h in list(carte._cartes):
+            carte._user32.PostMessageW(h, 0x10, 0, 0)
+        self.attendre(lambda: not carte._cartes, 3)
+
+    def attendre(self, condition, delai):
+        fin = time.monotonic() + delai
+        while not condition() and time.monotonic() < fin:
+            time.sleep(0.01)
+        return bool(condition())
+
+    def ouvrir(self, **options):
+        avant = set(carte._cartes)
+        carte.montrer("Razer BlackShark V2 Pro (2023)", 5, position="bas-gauche", essai=True, **options)
+        self.assertTrue(self.attendre(lambda: set(carte._cartes) - avant, 5))
+        return next(iter(set(carte._cartes) - avant)), time.monotonic()
+
+    def fermee_apres(self, h, debut, duree):
+        self.assertTrue(self.attendre(lambda: h not in carte._cartes, duree + 3))
+        self.assertAlmostEqual(time.monotonic() - debut, duree, delta=0.6)
+        self.assertTrue(self.attendre(lambda: not ctypes.windll.user32.IsWindow(h), 0.5))
+
+
+class GestesTest(Cartes, unittest.TestCase):
+    def test_message(self):
+        carte.message("Titre", "Une phrase", position="bas-gauche", duree=5)
+        self.assertTrue(self.attendre(lambda: carte._cartes, 5))
+        self.fermee_apres(next(iter(carte._cartes)), time.monotonic(), 5)
+
+    def test_la_souris_arrete_le_compte(self):
+        h, debut = self.ouvrir(duree=5)
+        c = carte._cartes[h]
+        with mock.patch.object(carte._user32, "WindowFromPoint", lambda p: h):
+            self.souris = c.zone[0] + 20, c.zone[1] + 20
+            time.sleep(0.2)
+            reste = c.reste
+            time.sleep(1.5)
+            self.assertAlmostEqual(c.reste, reste, delta=0.05)
+            self.souris = None
+        self.fermee_apres(h, debut, 6.7)
+
+    def test_souris_jamais_bougee(self):
+        c = carte._Carte(1, 5, None, (0, 0, 100, 100))
+        self.souris = c.depart = 50, 50
+        with mock.patch.object(carte._user32, "WindowFromPoint", lambda p: 7):
+            self.assertFalse(c.dessus(7))
+            self.souris = 51, 50
+            self.assertTrue(c.dessus(7))
+
+    def test_jusqu_a_la_croix(self):
+        h, _ = self.ouvrir(duree=0, grave=True)
+        c = carte._cartes[h]
+        time.sleep(1)
+        self.assertIsNone(c.reste)
+        x, y = (round((v + carte.OMBRE) * c.k) for v in (carte.LARGEUR - 21, 21))
+        carte._user32.PostMessageW(h, 0x202, 0, y << 16 | x)
+        self.assertTrue(self.attendre(lambda: h not in carte._cartes, 0.6))
+
+    def test_la_nouvelle_remplace_l_ancienne(self):
+        self.ouvrir(duree=0)
+        for n in range(5):
+            carte.montrer(f"Casque {n}", 5, position="bas-gauche", duree=0)
+        self.assertTrue(self.attendre(lambda: carte._dernier == numero(), 5))
+        self.assertTrue(self.attendre(lambda: len(carte._cartes) == 1, 2))
+        time.sleep(0.3)
+        self.assertEqual(len(carte._cartes), 1)
+
+
+def numero():
+    """Numéro de la dernière carte demandée."""
+    return int(repr(carte._numeros)[6:-1]) - 1
 
 
 class DemarrageTest(unittest.TestCase):

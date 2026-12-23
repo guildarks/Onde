@@ -1,7 +1,6 @@
 """Lit la batterie de temps en temps et décide des alertes. Marche aussi fenêtre cachée."""
 import contextlib
 import logging
-import re
 import threading
 import time
 from dataclasses import replace
@@ -10,7 +9,7 @@ from pathlib import Path
 import comtypes
 
 from .. import reglages
-from ..carte import POSITIONS
+from ..carte import DUREE, DUREES, POSITIONS
 from ..spectre import Facteur
 from . import casques, headsetcontrol, razer
 
@@ -43,7 +42,10 @@ def verifier(r):
     position, ecran = r.get("position", "haut-droite"), r.get("ecran")
     if position not in POSITIONS or not (ecran is None or isinstance(ecran, str)):
         raise ValueError("Position d'alerte inconnue.")
-    return {"seuils": seuils, "son": bool(r["son"]), "position": position, "ecran": ecran}
+    durees = {n: r.get(n, DUREE) for n in ("duree", "duree_grave")}  # s, alerte normale et renforcée ; absentes avant la 0.45
+    if any(type(d) is not int or d not in DUREES for d in durees.values()):
+        raise ValueError("Durée d'alerte inconnue.")
+    return {"seuils": seuils, "son": bool(r["son"]), "position": position, "ecran": ecran, **durees}
 
 
 class Alertes:
@@ -341,7 +343,7 @@ class Surveillance:
     def essayer(self, grave):
         """Montre une alerte d'essai, avec le casque et les seuils réglés."""
         with self._verrou:
-            nom = court(self._casque.nom) if self._casque else "Ton casque"
+            nom = self._casque.nom if self._casque else "Ton casque"
             reglage = self._reglage
         self._alerter(nom, reglage["seuils"][2 if grave else 1]["v"], grave, reglage, True)
 
@@ -528,7 +530,7 @@ class Surveillance:
                 self._prochaine = t + CONFIRMATION
             if seuil is not None:
                 grave = seuil == self._reglage["seuils"][2]["v"]
-                alerte = court(self._casque.nom), mesure.niveau, grave, self._reglage
+                alerte = self._casque.nom, mesure.niveau, grave, self._reglage
         self._publier()
         self._garder()
         return alerte
@@ -586,11 +588,6 @@ class Surveillance:
 
 def heure(instant):
     return time.strftime("%H:%M", time.localtime(instant))
-
-
-def court(nom):
-    """Nom pour l'alerte, sans l'année du modèle."""
-    return re.sub(r" \(\d{4}\)$", "", nom)
 
 
 def phrase(e):

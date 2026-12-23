@@ -103,7 +103,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
                           lambda: visible() and fenetre.evaluate_js("recevoirFermeture()"), lambda: cacher(), lambda: quitter())
 
     def alerter(nom, niveau, grave, reglage, essai=False):
-        carte.montrer(nom, niveau, grave, grave and reglage["son"], reglage["position"], reglage["ecran"], essai)
+        carte.montrer(nom, niveau, grave, grave and reglage["son"], reglage["position"], reglage["ecran"], essai, reglage["duree_grave" if grave else "duree"])
     creee = threading.Event()
     batterie = Surveillance((essai or reglages.DOSSIER) / "batterie.json",
                             lambda etat: creee.wait() and fenetre.run_js(f"recevoirBatterie({json.dumps(etat)})"),
@@ -143,7 +143,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     def prevenir(titre, nom, fin=""):
         if ctypes.windll.user32.GetForegroundWindow() != fenetre.native.Handle.ToInt32():
             r = batterie.etat()  # même place que les alertes de batterie
-            carte.message(titre, nom, fin, ouvrir_fenetre, r["position"], r["ecran"])
+            carte.message(titre, nom, fin, ouvrir_fenetre, r["position"], r["ecran"], r["duree"])
 
     def suivre():
         # pywebview lance un fil par événement, sans ordre garanti : on relit l'état réel.

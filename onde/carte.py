@@ -3,6 +3,7 @@
 Elle ne prend jamais le focus : ni le clavier, ni le plein écran d'un jeu en fenêtre sans bordure.
 """
 import ctypes
+import itertools
 import logging
 import threading
 import time
@@ -15,7 +16,10 @@ LARGEUR, HAUTEUR = 340, 76
 OMBRE = 18  # place laissée autour de la carte pour son ombre
 MARGE = 16  # entre la carte et le bord de l'écran
 FONDU = 0.18  # s
-DUREES = {False: 6, True: 15}  # s, alerte normale et renforcée
+LIGNE = 19  # hauteur en plus quand le texte prend deux lignes
+DUREES = (5, 10, 15, 0)  # s ; 0 : jusqu'à ce qu'on la ferme
+DUREE = 10
+PAS = 15  # ms entre deux images
 
 _POLICES = Path(__file__).parent / "web" / "polices"
 from .identite import nommer
@@ -51,6 +55,10 @@ class _Barre(ctypes.Structure):  # APPBARDATA
                 ("bord", wintypes.UINT), ("rect", wintypes.RECT), ("param", wintypes.LPARAM)]
 
 
+class _Souris(ctypes.Structure):  # CURSORINFO
+    _fields_ = [("taille", wintypes.DWORD), ("options", wintypes.DWORD), ("curseur", wintypes.HANDLE), ("place", wintypes.POINT)]
+
+
 class _Melange(ctypes.Structure):  # BLENDFUNCTION
     _fields_ = [("op", ctypes.c_ubyte), ("options", ctypes.c_ubyte), ("alpha", ctypes.c_ubyte), ("format", ctypes.c_ubyte)]
 
@@ -81,8 +89,11 @@ _user32.DefWindowProcW.restype = ctypes.c_ssize_t
 _user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 _user32.DestroyWindow.argtypes = [wintypes.HWND]
-_user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
-_user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+_user32.MsgWaitForMultipleObjectsEx.argtypes = [wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD]
+_user32.PeekMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT]
+_user32.GetCursorInfo.argtypes = [ctypes.POINTER(_Souris)]
+_user32.WindowFromPoint.argtypes = [wintypes.POINT]
+_user32.WindowFromPoint.restype = wintypes.HWND
 _user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
 _user32.LoadCursorW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
 _user32.LoadCursorW.restype = wintypes.HANDLE
@@ -163,6 +174,24 @@ def placer(zone, largeur, hauteur, position, marge):
 
 # --- dessin
 
+def couper(texte, fin, large, place):
+    """Une ou deux lignes. Un texte plus long encore est abrégé, jamais « fin » (le niveau de batterie). large(t) : sa largeur."""
+    if large(texte + fin) <= place:
+        return [texte + fin]
+    mots = texte.split(" ")
+    # Coupé entre deux mots ; un seul mot trop long, n'importe où. Il reste toujours de quoi remplir la seconde ligne.
+    n = next((n for n in range(len(mots) - 1, 0, -1) if large(" ".join(mots[:n])) <= place), 0)
+    debut, reste = " ".join(mots[:n]), " ".join(mots[n:])
+    if not n:
+        n = next((n for n in range(len(texte) - 1, 1, -1) if large(texte[:n]) <= place), 1)
+        debut, reste = texte[:n], texte[n:]
+    if large(reste + fin) > place:
+        while reste and large(reste + "…" + fin) > place:
+            reste = reste[:-1].rstrip()
+        reste += "…"
+    return [debut, reste + fin]
+
+
 def _dessiner(k, titre, nom, fin, niveau, grave):
     """Image de la carte et de son ombre, à l'échelle k. Sans niveau : le signe d'Onde au lieu de la batterie."""
     import clr
@@ -182,18 +211,36 @@ def _dessiner(k, titre, nom, fin, niveau, grave):
         p.CloseFigure()
         return p
 
-    image = Bitmap(round((LARGEUR + 2 * OMBRE) * k), round((HAUTEUR + 2 * OMBRE) * k), PixelFormat.Format32bppPArgb)
+    polices = PrivateFontCollection()
+
+    def police(fichier, nom_police, taille, style):
+        try:
+            polices.AddFontFile(str(_POLICES / fichier))
+            famille = next(f for f in polices.Families if f.Name.startswith(nom_police))
+            return Font(famille, float(taille * k), FontStyle.Regular, GraphicsUnit.Pixel)
+        except Exception as e:
+            _journal.warning("Police de l'alerte remplacée : %s", e)
+            return Font("Segoe UI", float(taille * k), style, GraphicsUnit.Pixel)
+    grande, petite = police("RedHatDisplay.ttf", "Onde Titre", 17, FontStyle.Bold), police("RedHatText.ttf", "Onde Texte", 14, FontStyle.Regular)
+    serre = StringFormat(StringFormat.GenericTypographic)
+    mesure = Graphics.FromImage(Bitmap(1, 1))
+    mesure.TextRenderingHint = TextRenderingHint.AntiAlias
+    lignes = couper(nom, fin, lambda t: mesure.MeasureString(t, petite, PointF(0.0, 0.0), serre).Width, (LARGEUR - 74 - 34) * k)
+    mesure.Dispose()
+    hauteur = HAUTEUR + LIGNE * (len(lignes) - 1)
+
+    image = Bitmap(round((LARGEUR + 2 * OMBRE) * k), round((hauteur + 2 * OMBRE) * k), PixelFormat.Format32bppPArgb)
     g = Graphics.FromImage(image)
     g.SmoothingMode, g.TextRenderingHint = SmoothingMode.AntiAlias, TextRenderingHint.AntiAlias
     for e in range(OMBRE - 4, 0, -1):  # ombre légère : couches superposées, un peu plus basses que la carte
-        g.FillPath(SolidBrush(c("000000", 7)), arrondi(OMBRE - e, OMBRE - e + 3, LARGEUR + 2 * e, HAUTEUR + 2 * e, 12 + e))
-    fond = arrondi(OMBRE, OMBRE, LARGEUR, HAUTEUR, 12)
+        g.FillPath(SolidBrush(c("000000", 7)), arrondi(OMBRE - e, OMBRE - e + 3, LARGEUR + 2 * e, hauteur + 2 * e, 12 + e))
+    fond = arrondi(OMBRE, OMBRE, LARGEUR, hauteur, 12)
     g.FillPath(SolidBrush(c("24121b")), fond)
     trait = 2.0 if grave else 1.0
-    bord = arrondi(OMBRE + trait / 2, OMBRE + trait / 2, LARGEUR - trait, HAUTEUR - trait, 12 - trait / 2)
+    bord = arrondi(OMBRE + trait / 2, OMBRE + trait / 2, LARGEUR - trait, hauteur - trait, 12 - trait / 2)
     g.DrawPath(Pen(corail if grave else c("5a3a48"), float(trait * k)), bord)
 
-    x, y = OMBRE + 18, OMBRE + (HAUTEUR - 21) / 2
+    x, y = OMBRE + 18, OMBRE + (hauteur - 21) / 2
     if niveau is None:  # les deux vagues du menu, sur 40 × 21
         for teinte, haut in ((corail, y + 4), (bleu, y + 17)):
             stylo = Pen(teinte, float(5 * k))
@@ -209,26 +256,10 @@ def _dessiner(k, titre, nom, fin, niveau, grave):
         g.FillPath(SolidBrush(couleur), arrondi(x + 38.5, y + 6.5, 3, 8, 1.5))
         g.FillPath(SolidBrush(couleur), arrondi(x + 4, y + 4, max(3.0, 30 * niveau / 100), 13, min(2.5, max(3.0, 30 * niveau / 100) / 2)))
 
-    polices = PrivateFontCollection()
-
-    def police(fichier, nom_police, taille, style):
-        try:
-            polices.AddFontFile(str(_POLICES / fichier))
-            famille = next(f for f in polices.Families if f.Name.startswith(nom_police))
-            return Font(famille, float(taille * k), FontStyle.Regular, GraphicsUnit.Pixel)
-        except Exception as e:
-            _journal.warning("Police de l'alerte remplacée : %s", e)
-            return Font("Segoe UI", float(taille * k), style, GraphicsUnit.Pixel)
-    grande, petite = police("RedHatDisplay.ttf", "Onde Titre", 17, FontStyle.Bold), police("RedHatText.ttf", "Onde Texte", 14, FontStyle.Regular)
-    serre = StringFormat(StringFormat.GenericTypographic)
-    mesurer = lambda t: g.MeasureString(t, petite, PointF(0.0, 0.0), serre).Width
-    gauche, place = OMBRE + 74, (LARGEUR - 74 - 40) * k
-    if mesurer(nom + fin) > place:  # le niveau reste toujours lisible
-        while nom and mesurer(nom + "…" + fin) > place:
-            nom = nom[:-1].rstrip()
-        nom += "…"
+    gauche = OMBRE + 74
     g.DrawString(titre, grande, SolidBrush(encre), PointF(float(gauche * k), float((OMBRE + 15) * k)), serre)
-    g.DrawString(nom + fin, petite, SolidBrush(doux), PointF(float(gauche * k), float((OMBRE + 40) * k)), serre)
+    for i, ligne in enumerate(lignes):
+        g.DrawString(ligne, petite, SolidBrush(doux), PointF(float(gauche * k), float((OMBRE + 39 + LIGNE * i) * k)), serre)
     croix = Pen(doux, float(1.6 * k))
     croix.StartCap = croix.EndCap = LineCap.Round
     cx, cy, r = (OMBRE + LARGEUR - 21) * k, (OMBRE + 21) * k, 4.5 * k
@@ -240,19 +271,56 @@ def _dessiner(k, titre, nom, fin, niveau, grave):
     return image
 
 
+def _barre(image, k, grave, part):
+    """Dessine le temps restant (de 1 à 0) en bas de la carte."""
+    from System.Drawing import Color, Graphics, SolidBrush
+    from System.Drawing.Drawing2D import CompositingMode
+    g = Graphics.FromImage(image)
+    g.CompositingMode = CompositingMode.SourceCopy
+    x, y, l, h = (round(v * k) for v in (OMBRE + 18, image.Height / k - OMBRE - 9, LARGEUR - 36, 3))
+    for teinte, large in (("5a3a48", l), ("ff7a59" if grave else "8fd3e8", round(l * part))):
+        g.FillRectangle(SolidBrush(Color.FromArgb(255, *bytes.fromhex(teinte))), x, y, large, h)
+    g.Dispose()
+
+
 # --- fenêtre
 
 _verrou = threading.Lock()
 _cartes = {}  # hwnd: _Carte
+_numeros = itertools.count(1)
+_dernier = 0  # numéro de la carte montrée en dernier
+
+
+def _pointeur():
+    """(x, y) de la souris en pixels, ou None si elle est cachée, comme dans un jeu."""
+    s = _Souris(taille=ctypes.sizeof(_Souris))
+    return (s.place.x, s.place.y) if _user32.GetCursorInfo(ctypes.byref(s)) and s.options & 1 else None
 
 
 class _Carte:
-    def __init__(self, k, duree, clic=None):
-        self.k, self.duree, self.clic, self.debut, self.fin = k, duree, clic, time.monotonic(), None
+    """duree : 0, la carte reste jusqu'à ce qu'on la ferme."""
 
-    def alpha(self):
+    def __init__(self, k, duree, clic=None, zone=(0, 0, 0, 0)):
+        self.k, self.clic, self.zone = k, clic, zone
+        self.duree, self.reste = duree, duree or None
+        self.debut = self.vue = time.monotonic()
+        self.fin = None
+        self.depart, self.bouge = _pointeur(), False
+
+    def dessus(self, hwnd):
+        """Souris sur la carte. Une souris déjà là et jamais bougée ne compte pas : la carte resterait devant un PC sans personne."""
+        p = _pointeur()
+        self.bouge = self.bouge or p != self.depart
+        g, h, d, b = self.zone
+        return bool(p and self.bouge and g <= p[0] < d and h <= p[1] < b and _user32.WindowFromPoint(wintypes.POINT(*p)) == hwnd)
+
+    def avancer(self, dessus):
+        """Décompte, puis opacité de la carte. 0 : à fermer."""
         t = time.monotonic()
-        if self.fin is None and t - self.debut >= self.duree - FONDU:
+        ecoule, self.vue = min(t - self.vue, 1), t  # au plus 1 s d'un coup : au réveil du PC, la carte est encore lisible
+        if self.reste is not None and not dessus:
+            self.reste -= ecoule
+        if self.fin is None and self.reste is not None and self.reste <= FONDU:
             self.fin = t
         if self.fin is not None:
             return max(0.0, 1 - (t - self.fin) / FONDU)
@@ -264,6 +332,7 @@ class _Carte:
 
 
 def _peindre(hwnd, alpha, image=None, place=None):
+    """image, place : absents, seule l'opacité change."""
     m = _Melange(0, 0, round(255 * alpha), 1)
     if image is None:
         _user32.UpdateLayeredWindow(hwnd, None, None, None, None, None, 0, ctypes.byref(m), 2)
@@ -289,22 +358,18 @@ def _recevoir(hwnd, message, w, l):
         if message == 0x200:
             _user32.SetCursor(_user32.LoadCursorW(None, 32649 if carte.clic or carte.sur_la_croix(l) else 32512))
             return 0
-        if message == 0x202 and carte.sur_la_croix(l) or message == 0x10:
+        if message == 0x10:  # une nouvelle carte la remplace : jamais deux l'une sur l'autre
+            _user32.DestroyWindow(hwnd)
+            return 0
+        if message == 0x202 and carte.sur_la_croix(l):
             carte.fin = carte.fin or time.monotonic()
             return 0
         if message == 0x202 and carte.clic and carte.fin is None:
             carte.fin = time.monotonic()
             threading.Thread(target=carte.clic, daemon=True).start()
             return 0
-        if message == 0x113:
-            a = carte.alpha()
-            _peindre(hwnd, a)
-            if carte.fin is not None and a <= 0:
-                _user32.DestroyWindow(hwnd)
-            return 0
         if message == 0x02:
             del _cartes[hwnd]
-            _user32.PostQuitMessage(0)
             return 0
     return _user32.DefWindowProcW(hwnd, message, w, l)
 
@@ -313,16 +378,23 @@ _proc = _PROC(_recevoir)  # gardé en vie : Windows l'appelle
 _classe = None
 
 
-def _montrer(titre, nom, fin, niveau, grave, position, ecran, duree, clic=None):
-    global _classe
+def _montrer(numero, titre, nom, fin, niveau, grave, position, ecran, duree, clic=None):
+    global _classe, _dernier
     _dpi_par_ecran()
     liste = _ecrans()
     e = next((x for x in liste if x["id"] == ecran), liste[0])  # écran débranché : le principal
     k = e["dpi"] / 96
     image = _dessiner(k, titre, nom, fin, niveau, grave)
-    x, y = placer(_zone(e), round(LARGEUR * k), round(HAUTEUR * k), position, round(MARGE * k))
+    if duree:
+        _barre(image, k, grave, 1)
+    ombre, large, haut = round(OMBRE * k), round(LARGEUR * k), image.Height - 2 * round(OMBRE * k)
+    x, y = placer(_zone(e), large, haut, position, round(MARGE * k))
+    place = x - ombre, y - ombre
     instance = _kernel32.GetModuleHandleW(None)
     with _verrou:
+        if numero < _dernier:  # une carte plus récente, dessinée plus vite, est déjà là
+            return
+        _dernier = numero
         if _classe is None:
             _classe = _Classe(proc=_proc, instance=instance, nom="OndeCarte")
             _user32.RegisterClassW(ctypes.byref(_classe))
@@ -333,32 +405,62 @@ def _montrer(titre, nom, fin, niveau, grave, position, ecran, duree, clic=None):
                                        0, 0, 0, 0, None, None, instance, None)
         if not hwnd:
             raise ctypes.WinError(ctypes.get_last_error())
-        _cartes[hwnd] = _Carte(k, duree, clic)
-    _peindre(hwnd, 0, image, (x - round(OMBRE * k), y - round(OMBRE * k)))
-    image.Dispose()
-    _user32.ShowWindow(hwnd, 8)  # SW_SHOWNA
-    _user32.SetTimer(hwnd, 1, 15, None)
-    m = wintypes.MSG()
-    while _user32.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
-        _user32.DispatchMessageW(ctypes.byref(m))
+        carte = _cartes[hwnd] = _Carte(k, duree, clic, (x, y, x + large, y + haut))
+    try:
+        _peindre(hwnd, 0, image, place)
+        _user32.ShowWindow(hwnd, 8)  # SW_SHOWNA
+        _suivre(hwnd, carte, image, place, grave)
+    finally:  # quoi qu'il arrive, aucune carte ne reste à l'écran
+        if hwnd in _cartes:
+            _user32.DestroyWindow(hwnd)
+        image.Dispose()
+
+
+def _suivre(hwnd, carte, image, place, grave):
+    """Vie de la carte. Le temps est relu à chaque tour, sans minuteur de Windows : lui attend que les autres messages soient passés."""
+    m, vu = wintypes.MSG(), None
+    pixels = (LARGEUR - 36) * carte.k
+    while hwnd in _cartes:
+        _user32.MsgWaitForMultipleObjectsEx(0, None, PAS, 0x4FF, 4)
+        for _ in range(50):  # pas plus : le décompte passe quand même
+            if not _user32.PeekMessageW(ctypes.byref(m), None, 0, 0, 1):
+                break
+            _user32.DispatchMessageW(ctypes.byref(m))
+        if hwnd not in _cartes:
+            return
+        alpha = carte.avancer(carte.dessus(hwnd))
+        if carte.fin is not None and alpha <= 0:
+            _user32.DestroyWindow(hwnd)
+            return
+        part = max(0.0, carte.reste / carte.duree) if carte.reste is not None else 0
+        nouveau = round(255 * alpha), round(pixels * part)
+        if vu is None or nouveau[1] != vu[1]:
+            if carte.duree:
+                _barre(image, carte.k, grave, part)
+            _peindre(hwnd, alpha, image, place)
+        elif nouveau != vu:
+            _peindre(hwnd, alpha)
+        vu = nouveau
 
 
 def _lancer(*args):
+    numero = next(_numeros)
+
     def fil():
         try:
-            _montrer(*args)
+            _montrer(numero, *args)
         except Exception as e:
             _journal.error("Alerte non affichée : %s", e)
     threading.Thread(target=fil, name="carte", daemon=True).start()
 
 
-def message(titre, nom, fin="", clic=None, position="haut-droite", ecran=None, duree=15):
-    """Une phrase d'Onde. Trop longue, seule « nom » est coupée. clic : ce que fait un clic hors de la croix."""
+def message(titre, nom, fin="", clic=None, position="haut-droite", ecran=None, duree=DUREE):
+    """Une phrase d'Onde, sur deux lignes au plus. clic : ce que fait un clic hors de la croix. duree : 0, jusqu'à la croix."""
     _lancer(nommer(titre), nom, nommer(fin), None, False, position, ecran, duree, clic)
 
 
-def montrer(nom, niveau, grave=False, son=False, position="haut-droite", ecran=None, essai=False):
+def montrer(nom, niveau, grave=False, son=False, position="haut-droite", ecran=None, essai=False, duree=DUREE):
     """Montre la carte et rend la main tout de suite. Une nouvelle carte remplace l'ancienne."""
-    _lancer("Batterie faible", nom, f" : {niveau} %{' (essai)' if essai else ''}", niveau, grave, position, ecran, DUREES[grave])
+    _lancer("Batterie faible", nom, f" : {niveau} %{' (essai)' if essai else ''}".replace(" ", "\u00a0"), niveau, grave, position, ecran, duree)
     if son:
         winsound.PlaySound("SystemExclamation", winsound.SND_ALIAS | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
