@@ -1,6 +1,6 @@
 # Onde
 
-**[Télécharger Onde 0.46.3 (bêta)](https://github.com/guildarks/Onde/releases/tag/v0.46.3-beta)**
+**[Télécharger Onde 0.47 (bêta)](https://github.com/guildarks/Onde/releases/tag/v0.47-beta)**
 
 Égaliseur et mixage audio pour Windows, gratuit et en français, par GUILDARKS. C'est une **version bêta**, très peu essayée ailleurs que sur le PC de son auteur.
 
