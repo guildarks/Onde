@@ -16,7 +16,7 @@ Il faut Windows 11 ou 10 en 64 bits, et Internet. Windows 10 n'a jamais été es
 
 ALERTE DE WINDOWS
 
-« Éditeur inconnu » ou « Windows a protégé votre ordinateur » : Onde n'a pas de signature payante. Continue seulement si le fichier vient directement de la personne qui te l'a proposé. Pour le vérifier, ouvre PowerShell dans son dossier et tape :
+« Éditeur inconnu » ou « Windows a protégé votre ordinateur » : Onde n'a pas de signature payante. Continue seulement si le fichier vient de la page GitHub du projet ou de la personne qui te l'a proposé. Pour le vérifier, ouvre PowerShell dans son dossier et tape :
 Get-FileHash Onde-Setup-{VERSION}.exe
 Le résultat doit être :
 {SHA256}
@@ -45,6 +45,22 @@ TU VEUX ENTENDRE TA VOIX ?
 Page Micro, « Tester ma voix » ou « M'entendre en direct » : tu entends ce que les autres reçoivent, sans l'égaliseur de ton casque. Sur certains casques, Onde le coupe pendant l'écoute. Tes autres sons changent un peu, puis tout revient.
 
 
+POUR COMMENCER
+
+Page Accueil : clique sur Jeu, Musique, Film ou Appel, puis règle Graves, Voix et Aigus. La balance met le jeu ou le chat en avant. « Régler finement » ouvre l'Égaliseur, avec les mêmes bandes.
+
+
+MACROS
+
+Une touche lance une ou deux actions d'Onde, même pendant un jeu : couper le son, changer d'ambiance, baisser le volume... Au départ, elles sont éteintes et Onde ne prend aucune touche.
+Attention : une touche prise par une macro ne marche plus dans le jeu, ni dans tes autres applis. Choisis des touches que tu n'utilises pas. Éteindre les macros ou quitter Onde rend les touches.
+
+
+PARTAGER UN RÉGLAGE
+
+Bouton « Partager », dans Égaliseur et Micro. Il donne un code à envoyer à un ami, qui le colle au même endroit. Le code contient seulement les 10 bandes et les effets, rien sur toi. « Annuler » rend le réglage d'avant.
+
+
 COUPER TON MICRO
 
 Bouton « Couper mon micro », en haut de la fenêtre, dans la page Micro et dans le menu près de l'horloge. Il coupe ton micro dans Windows, pour toutes les applis, et Onde le remet quand tu le quittes. Discord n'affiche pas son icône de micro coupé. Un raccourci clavier se choisit dans la page Micro.
@@ -55,8 +71,9 @@ CE QU'IL FAUT ESSAYER D'ABORD
 1. L'installation jusqu'à « Tout est prêt ».
 2. Un jeu et de la musique avec deux ou trois profils : le son te plaît, sans craquement ?
 3. Le micro : « Tester ma voix », puis l'avis de quelqu'un sur Discord.
-4. Quitter Onde, le rouvrir, redémarrer le PC : tes réglages sont toujours là ?
-5. Avec un casque sans fil : le niveau de batterie et la page Casque, « Essayer l'alerte ».
+4. L'Accueil et une macro pendant un jeu : le jeu répond toujours bien ?
+5. Quitter Onde, le rouvrir, redémarrer le PC : tes réglages sont toujours là ?
+6. Avec un casque sans fil : le niveau de batterie et la page Casque, « Essayer l'alerte ».
 
 D'ici ton retour, Onde ne change plus, sauf pour corriger des problèmes.
 
@@ -68,7 +85,7 @@ Paramètres de Windows, Applications, Onde. Choisis « Garder mes réglages »
 
 UN PROBLÈME ?
 
-Écris à la personne qui t'a donné Onde, avec :
+Écris sur la page « Issues » du projet Onde, sur GitHub (https://github.com/guildarks/Onde/issues), avec :
 - ce que tu faisais, ce que tu attendais et ce qui s'est passé ;
 - le nom de ton casque ;
 - le texte de la page Aide, bouton « Copier le diagnostic ». Il ne contient ni nom, ni appli, ni chemin.

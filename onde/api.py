@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, applis, carte, diagnostic, ecoute, identite, sorties
+from . import __version__, applis, carte, diagnostic, ecoute, identite, partage, sorties
 from . import demarrage as _demarrage
 from . import installation_apo as apo
 from . import reglages as fichiers
@@ -48,7 +48,7 @@ class Api:
                  visible=lambda: True, lire_micro=_lire_micro, micro=None,
                  veilleur=None, lire_applis=applis.applis_visibles, demander_fichier=lambda: None,
                  batterie=None, corrections=None, ma_voix=None, demarrage=_demarrage, prevenir=lambda titre, nom, fin: None,
-                 fermeture=None, assistant=None, taille=lambda petite: None, maj=None, coupure=None, menu=lambda m: None,
+                 fermeture=None, assistant=None, taille=lambda petite: None, maj=None, coupure=None, macros=None, annoncer_macro=lambda texte: None, menu=lambda m: None,
                  lire_appareils=sorties.appareils_par_defaut, trouver_selecteur=apo.selecteur, trouver_casque=casques.trouver_seul, demarrer=os.startfile):
         self._reglages = Path(reglages)
         self._trouver_apo = trouver_apo
@@ -73,6 +73,7 @@ class Api:
         self._assistant, self._taille = assistant, taille
         self._maj = maj
         self._coupure = coupure  # « Couper mon micro »
+        self._macros, self._annoncer_macro = macros, annoncer_macro
         self._lire_appareils = lire_appareils
         self._trouver_selecteur = trouver_selecteur
         self._demarrer = demarrer
@@ -284,7 +285,32 @@ class Api:
 
     @_expose
     def raccourci_micro(self, touches):
+        if touches and self._macros and self._macros.sert(touches):
+            raise ValueError("Cette touche sert déjà à une macro.")
         return self._coupure.choisir_raccourci(touches)
+
+    @_expose
+    def macros(self, actif, touches):
+        """Prend ces touches dans Windows, ou les rend toutes. {"refus": {indice: raison}}."""
+        return {"refus": self._macros.regler(actif is True, touches, self._coupure and self._coupure.raccourci)}
+
+    @_expose
+    def touche_macro(self, touche, autres):
+        return self._macros.choisir(touche, autres, self._coupure and self._coupure.raccourci)
+
+    @_expose
+    def saisir_touche(self, oui):
+        """La page attend une touche : celles d'Onde sont rendues pendant ce temps."""
+        for x in (self._macros, self._coupure):
+            if x:
+                x.suspendre(oui)
+        return {}
+
+    @_expose
+    def annoncer_macro(self, texte):
+        """Court message par-dessus le jeu, sans prendre le clavier."""
+        self._annoncer_macro(str(texte))
+        return {}
 
     @_expose
     def debrancher_micro(self):
@@ -325,6 +351,15 @@ class Api:
     def enregistrer(self, reglages):
         fichiers.ecrire(self._reglages, reglages)
         return {}
+
+    @_expose
+    def coder_reglage(self, page, reglage):
+        """Code à envoyer à un ami : ce réglage du casque ou du micro, rien d'autre."""
+        return {"code": partage.coder(page, reglage)}
+
+    @_expose
+    def lire_code(self, page, texte):
+        return {"reglage": partage.lire(page, texte)}
 
     @_expose
     def spectre(self, nombre):

@@ -55,6 +55,17 @@ input[type=range]{accent-color:var(--hot);width:100%;height:28px;margin:0;cursor
 #mic{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:1000px){#mic{grid-template-columns:1fr}}
 .opt{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}.opt h3{margin:0}#cvl{margin:0;padding:12px 16px;background:var(--deep);border-radius:10px;line-height:1.6}#cal,#cvd,#cvq,#cvr,#cvz{display:grid;gap:12px;align-content:start}#cvq[hidden],#cvr[hidden],#cvz[hidden]{display:none}#cvh{height:230px}#cvc:focus-visible{outline:2px solid var(--sky);outline-offset:-2px;border-radius:12px}#cvn{display:grid;grid-template-columns:auto minmax(0,1fr) 5em;gap:12px;align-items:center}#cvn[hidden]{display:none}#cvt [aria-pressed=true]{background:var(--ink,#fff0ea);color:#1a0a11}
 #ccg{width:100%;background:var(--deep);border-radius:10px}#ccg text{fill:var(--soft);font:12px "Red Hat Text",sans-serif}#ccl{display:grid;gap:4px}#ccc,#ccq{display:grid;gap:12px}#ccc[hidden],#ccq[hidden]{display:none}
+/* macros */
+.mc{display:grid;grid-template-columns:150px repeat(2,minmax(130px,1fr)) auto;gap:8px 14px;align-items:end;padding:12px 0;border-top:1px solid var(--line)}.mc label,.mc .ch1{display:grid;gap:4px;font-size:14px}.mc select{width:100%}
+.mc .tch{font:800 16px "Red Hat Display",sans-serif;border-bottom-width:3px;white-space:nowrap}.mc .tch.att{border-color:var(--sky);color:var(--sky);font-size:13px}
+#mcd{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--deep);font-weight:700;border-radius:10px;padding:12px 18px;pointer-events:none;max-width:90vw}
+@media(max-width:940px){.mc{grid-template-columns:1fr 1fr}.mc>.ch1,.mc>.row{grid-column:1/-1}}
+/* accueil */
+#acc{display:grid;gap:var(--e)}#act{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}#act button{min-height:78px;display:flex;align-items:center;justify-content:center;gap:14px;font:800 19px "Red Hat Display",sans-serif;border-radius:12px;padding:8px}
+#act svg{width:32px;height:32px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#act [aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:var(--deep)}
+#ac2{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:var(--e)}#acg{height:clamp(150px,calc(100vh - 625px),210px)}#a3{display:grid;gap:2px}#a3 label{display:grid;grid-template-columns:58px 1fr 44px;gap:12px;align-items:center;font-weight:600}#a3 .num{text-align:right}
+#amk{min-height:56px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:auto}#amk svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}#amk .bar{display:none}.pan #amk.muette{background:#e0301e;border-color:#fff;color:#fff}
+@media(max-width:940px){#ac2{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){#act{grid-template-columns:1fr 1fr}}
 /* volumes */
 #chs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--e)}#chs .ch{gap:4px}.ch b{font:800 17px "Red Hat Display",sans-serif}.m{min-height:32px;padding:0 10px;font-size:13px}
 .app{display:grid;grid-template-columns:minmax(90px,1.2fr) 130px minmax(80px,2fr) 48px auto;gap:4px 14px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.app>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app .num{text-align:right;white-space:nowrap}.app select{width:100%}
@@ -87,10 +98,12 @@ input[type=range]{accent-color:var(--hot);width:100%;height:28px;margin:0;cursor
 </style></head><body>
 <aside id="nav"><b><svg viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="3.4"><path stroke="#ff7a59" d="M3 9c3.300-5 6.700-5 10 0s6.700 5 10 0"/><path stroke="#8fd3e8" d="M3 17c3.300-5 6.700-5 10 0s6.700 5 10 0"/></svg><span>Onde</span></b>
 <nav id="pg" aria-label="Pages">
+<button data-page="accueil" title="Accueil"><svg viewBox="0 0 20 20"><path d="M3 9.500 10 3l7 6.500V17h-5v-4.500H8V17H3z"/></svg><span>Accueil</span></button>
 <button data-page="egaliseur" title="Égaliseur"><svg viewBox="0 0 20 20"><path d="M4 3v14M10 3v14M16 3v14M2 12h4M8 7h4M14 13h4"/></svg><span>Égaliseur</span></button>
 <button data-page="volumes" title="Volumes"><svg viewBox="0 0 20 20"><path d="M3 8v4h3l4 4V4L6 8zM13 7.500q2 2.500 0 5M15.500 5q4 5 0 10"/></svg><span>Volumes</span></button>
 <button data-page="micro" title="Micro"><svg viewBox="0 0 20 20"><path d="M10 2.500a2.500 2.500 0 0 0-2.500 2.500v4a2.500 2.500 0 0 0 5 0V5A2.500 2.500 0 0 0 10 2.500zM4.500 9a5.500 5.500 0 0 0 11 0M10 14.500V18"/></svg><span>Micro</span></button>
 <button data-page="auto" title="Profils auto"><svg viewBox="0 0 20 20"><path d="M11 2 4 11h5l-1 7 7-9h-5z"/></svg><span>Profils auto</span></button>
+<button data-page="macros" title="Macros"><svg viewBox="0 0 20 20"><rect x="2.500" y="5" width="15" height="10.500" rx="2"/><path d="M6 8.500v.1M10 8.500v.1M14 8.500v.1M7 12h6"/></svg><span>Macros</span></button>
 <button data-page="casque" title="Casque"><svg viewBox="0 0 20 20"><path d="M3 13v-3a7 7 0 0 1 14 0v3M3 12h3v5H4.500A1.500 1.500 0 0 1 3 15.500zM17 12h-3v5h1.500a1.500 1.500 0 0 0 1.500-1.500z"/></svg><span>Casque</span></button>
 <button data-page="parametres" title="Paramètres"><svg viewBox="0 0 20 20"><path d="M3 5h6M13 5h4M3 10h2M9 10h8M3 15h8M15 15h2"/><circle cx="11" cy="5" r="2"/><circle cx="7" cy="10" r="2"/><circle cx="13" cy="15" r="2"/></svg><span>Paramètres</span><i id="pt" role="img" aria-label="À vérifier" hidden></i></button>
 <button data-page="aide" title="Aide"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.500"/><path d="M7.800 8a2.200 2.200 0 1 1 3.200 2q-1 .5-1 1.500M10 14v.2"/></svg><span>Aide</span></button>
@@ -100,7 +113,19 @@ input[type=range]{accent-color:var(--hot);width:100%;height:28px;margin:0;cursor
 <header id="haut"><div id="lg"><svg viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="3.4"><path stroke="#ff7a59" d="M3 9c3.300-5 6.700-5 10 0s6.700 5 10 0"/><path stroke="#8fd3e8" d="M3 17c3.300-5 6.700-5 10 0s6.700 5 10 0"/></svg>Onde</div><h1 id="tp">Égaliseur</h1><div class="row"><span id="mo" role="status" hidden>Micro ouvert</span><button id="mc" data-mk hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.500a2.500 2.500 0 0 0-2.500 2.500v4a2.500 2.500 0 0 0 5 0V5A2.500 2.500 0 0 0 10 2.500zM4.500 9a5.500 5.500 0 0 0 11 0M10 14.500V18"/><path class="bar" d="M3 3 17 17"/></svg><span></span></button><button class="num" id="bt" hidden></button><button id="pa"></button><button id="pm"></button></div></header>
 <div id="bar" hidden><p id="src" role="status"></p><div class="row"><button id="hb" data-act="brancher" hidden>Brancher Onde</button><button id="hv" hidden></button><button id="hoi" data-as="oui" hidden>Oui</button><button id="hno" data-as="non" hidden>Non</button><button id="hr" data-act="etat" hidden>Vérifier à nouveau</button></div></div>
 <div id="mk" class="muette" role="alert" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.500a2.500 2.500 0 0 0-2.500 2.500v4a2.500 2.500 0 0 0 5 0V5A2.500 2.500 0 0 0 10 2.500zM4.500 9a5.500 5.500 0 0 0 11 0M10 14.500V18"/><path class="bar" d="M3 3 17 17"/></svg><p id="mkt"></p><button data-mk="non">Remettre mon micro</button></div>
+<div id="mcd" role="status" hidden></div>
 <main id="vues" tabindex="-1">
+
+<div id="acc" data-vue="accueil">
+<section style="display:grid;gap:10px"><h2>Tu fais quoi ?</h2><div id="act" role="group" aria-label="Activité"></div><p class="soft" id="aw" role="status"></p></section>
+<div id="ac2">
+<section class="pan"><div class="row sp"><h2>Ce que tu entends</h2><label class="row soft">Profil<select id="ap1" aria-label="Profil du casque"></select></label></div>
+<div class="graphe" id="acg"><canvas id="agc" aria-hidden="true"></canvas><svg id="ags" role="img" aria-label="Courbe de l'égaliseur"></svg></div>
+<div id="a3"></div><div class="row sp"><button id="az">Remettre à zéro</button><button id="af2">Régler finement</button></div></section>
+<section class="pan"><h2>Ce que les autres entendent</h2><p class="soft">Style de ta voix</p><div class="row" id="av1" role="group" aria-label="Style de voix"></div><p class="soft" id="ax"></p><button id="amk" data-mk><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.500a2.500 2.500 0 0 0-2.500 2.500v4a2.500 2.500 0 0 0 5 0V5A2.500 2.500 0 0 0 10 2.500zM4.500 9a5.500 5.500 0 0 0 11 0M10 14.500V18"/><path class="bar" d="M3 3 17 17"/></svg><span>Couper mon micro</span></button></section>
+</div>
+<section class="pan"><div class="row sp"><h2>Balance</h2><button class="m" id="abc">Centrer</button></div><div><div class="row sp num"><b id="abj"></b><b id="abt"></b></div><input type="range" id="ab1" min="-100" max="100" step="5" aria-label="Balance entre le jeu et le chat"></div></section>
+</div>
 
 <section class="pan" id="dcs" data-de="micro" hidden><div class="row sp"><p id="dct"></p><div class="row"><button id="dcb">Configurer Discord</button><button id="dci">Ignorer</button></div></div></section>
 <section class="pan" id="mkp" data-vue="micro"><div class="ti"><h2>Couper mon micro</h2><details class="aide"><summary aria-label="Aide : couper mon micro">?</summary><div><p>Le micro est coupé dans Windows, pour toutes les applis : Discord, jeux, appels. Onde coupe celui par défaut et celui des appels, puis les remet quand tu le quittes.</p><p>Discord n'affiche pas son icône de micro coupé : il croit que tu te tais. Le bouton du casque est à part, et Onde ne voit pas toujours son état.</p></div></details></div><div class="row"><button id="mkb" data-mk><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.500a2.500 2.500 0 0 0-2.500 2.500v4a2.500 2.500 0 0 0 5 0V5A2.500 2.500 0 0 0 10 2.500zM4.500 9a5.500 5.500 0 0 0 11 0M10 14.500V18"/><path class="bar" d="M3 3 17 17"/></svg><span></span></button><p class="soft" id="mke" role="status"></p></div><div class="row"><span class="soft">Raccourci clavier, même en jeu : <b id="mkr"></b></span><button class="m" id="mkc">Choisir</button><button class="m" id="mkx" hidden>Retirer</button></div><p class="alerte" id="mkf" role="status"></p></section>
@@ -137,7 +162,7 @@ input[type=range]{accent-color:var(--hot);width:100%;height:28px;margin:0;cursor
 <div id="g" class="graphe"><canvas id="cv" aria-hidden="true"></canvas><svg id="sv" role="img" aria-label="Courbe de l'égaliseur"></svg><div class="soft gl"><p id="gl" hidden><i></i>Sans l'égaliseur</p><p id="gle" hidden><i></i>Avec les effets</p></div><div id="gm" hidden><p>Ouvre le micro pour voir ta voix</p><button id="gmb">Ouvrir le micro</button></div></div>
 <div class="row"><div class="row duo"><button id="ms">Curseurs</button><button id="ma">Avancé</button></div><label class="row soft" id="smw">Spectre<button class="sw" role="switch" id="sm" aria-label="Afficher le spectre"></button></label>
 <p class="soft num" id="info"></p>
-<form class="row" id="sf"><input type="text" id="nm" maxlength="24" placeholder="Nom du profil" aria-label="Nom du profil"><button id="en">Enregistrer</button><button type="button" id="del">Supprimer</button></form></div>
+<form class="row" id="sf"><input type="text" id="nm" maxlength="24" placeholder="Nom du profil" aria-label="Nom du profil"><button id="en">Enregistrer</button><button type="button" id="del">Supprimer</button></form><button id="pg1">Partager</button></div>
 <div id="fad"></div>
 <div id="adv">
 <label>Bande<select id="ab"></select></label>
@@ -154,6 +179,10 @@ input[type=range]{accent-color:var(--hot);width:100%;height:28px;margin:0;cursor
 <div id="apps"></div><p class="soft" id="vide">Aucune application rangée dans un canal pour l'instant.</p></section>
 <details class="pan" id="lib" data-vue="volumes" style="display:block"><summary id="ln">Sans canal</summary><div id="libres"></div></details>
 
+<section class="pan" data-vue="macros"><div class="row sp"><h2>Une touche, un changement de son</h2><label class="row">Macros<button class="sw" role="switch" id="mon" aria-checked="false" aria-label="Macros"></button></label></div>
+<p class="soft">Appuie sur la touche, même en jeu : Onde change le son. Appuie encore pour remettre le son ou le micro. Onde n'appuie sur aucune touche à ta place.</p>
+<p class="soft" id="mco"></p>
+<div id="mcl"></div><p class="alerte" id="mce" role="status"></p><div><button class="vif" id="mca">Ajouter une macro</button></div></section>
 <section class="pan" id="sp" data-vue="auto"><div class="row sp"><div class="ti"><h2>Associations</h2><details class="aide"><summary aria-label="Aide : profils automatiques">?</summary><div><p>Une appli ouverte active son profil. À sa fermeture, ton réglage d'avant revient.</p><p>Si plusieurs sont ouvertes, la plus haute dans la liste passe d'abord.</p><p>Un profil choisi à la main reste jusqu'à la fermeture de l'appli.</p></div></details></div><label class="row">Profils automatiques<button class="sw" role="switch" id="ao" aria-label="Profils automatiques"></button></label></div>
 <p id="ae"></p><div id="rl"></div><div><button class="vif" id="ra">Ajouter une appli</button></div></section>
 
@@ -191,7 +220,10 @@ input[type=range]{accent-color:var(--hot);width:100%;height:28px;margin:0;cursor
 <section class="pan"><h2>Je n'entends plus rien</h2><ol><li>Regarde que le casque est allumé, et que la bonne sortie est choisie dans Windows.</li><li>Clique sur « Refaire le test du son » et réponds aux questions.</li><li>Toujours rien : ouvre le menu Démarrer de Windows, puis Onde, et lance <b>Rendre le son</b>. Il remet le son d'avant les changements d'Onde, même si Onde ne s'ouvre plus.</li></ol><p class="soft" id="ai-hs" hidden>« Rendre le son » n'est pas encore prêt sur ce PC : il apparaît quand Onde a sauvegardé l'état du son. Si Equalizer APO est déjà installé, branche ton casque, puis quitte et rouvre Onde.</p><div class="row"><button class="vif" data-as="tester">Refaire le test du son</button></div></section>
 <section class="pan"><h2>Ta voix dans Discord</h2><p>Discord prend parfois ta voix avant Onde : tes amis n'entendent alors aucun profil. Le guide montre les six réglages à faire, un par un, puis un test.</p><div class="row"><button data-vers="discord">Configurer Discord</button></div></section>
 <section class="pan"><h2>Questions courantes</h2>
-<details><summary>Premiers pas</summary><div><p>Onde règle le volume de chaque appli, l'égaliseur de ton casque et celui de ton micro.</p><p>Le son est traité par <b>Equalizer APO</b>, un programme libre et séparé, qui agit dans Windows. Onde lui donne les réglages. Sans lui, volumes et batterie marchent ; l'égaliseur et les effets, non.</p><p>L'assistant avance étape par étape et finit par « Tu entends ? » et « Tu entends la différence ? ». Le menu revient quand il est terminé. Onde fermé entre-temps rouvre sur la même étape.</p><p>Equalizer APO retiré juste avant ? Windows efface ses derniers fichiers au redémarrage. Onde le voit, te demande de redémarrer d'abord, puis reprend tout seul.</p><p>Choisis un profil dans Égaliseur, puis ajuste les curseurs. « Comparer sans effet » fait entendre la différence.</p><p>Derrière la courbe, les barres montrent le son après l'égaliseur, et la ligne fine le même son sans lui, à peu près au même volume. Pour le casque, elle est calculée ; elle n'apparaît que si Equalizer APO est en mode SFX/MFX, le seul où ce calcul a été vérifié.</p><div class="row"><button data-as="ouvrir">Assistant d'installation</button></div></div></details>
+<details><summary>Premiers pas</summary><div><p>Onde règle le volume de chaque appli, l'égaliseur de ton casque et celui de ton micro.</p><p>Le son est traité par <b>Equalizer APO</b>, un programme libre et séparé, qui agit dans Windows. Onde lui donne les réglages. Sans lui, volumes et batterie marchent ; l'égaliseur et les effets, non.</p><p>L'assistant avance étape par étape et finit par « Tu entends ? » et « Tu entends la différence ? ». Le menu revient quand il est terminé. Onde fermé entre-temps rouvre sur la même étape.</p><p>Equalizer APO retiré juste avant ? Windows efface ses derniers fichiers au redémarrage. Onde le voit, te demande de redémarrer d'abord, puis reprend tout seul.</p><p>Dans Accueil, dis ce que tu fais, puis ajuste Graves, Voix et Aigus. Égaliseur règle les mêmes bandes, une par une. « Comparer sans effet » fait entendre la différence.</p><p>Derrière la courbe, les barres montrent le son après l'égaliseur, et la ligne fine le même son sans lui, à peu près au même volume. Pour le casque, elle est calculée ; elle n'apparaît que si Equalizer APO est en mode SFX/MFX, le seul où ce calcul a été vérifié.</p><div class="row"><button data-as="ouvrir">Assistant d'installation</button></div></div></details>
+<details><summary>L'Accueil</summary><div><p>Jeu, Musique, Film et Appel choisissent un profil du casque et règlent la balance. Appel met aussi la voix du micro sur « Discord claire ». C'est un choix à la main : pendant une appli associée, il reste jusqu'à sa fermeture.</p><p>Graves, Voix et Aigus déplacent les 10 bandes de l'Égaliseur, sans dépasser 12 dB. « Remettre à zéro » choisit le profil Plat.</p><p>La balance baisse le canal Jeu ou le canal Chat, les mêmes que dans Volumes. Elle ne monte jamais le plus fort des deux. Une appli sans canal ne bouge pas.</p></div></details>
+<details><summary>Les macros</summary><div><p>Une touche lance une ou deux actions d'Onde, même en jeu, tant que son icône est près de l'horloge. Pour couper le son, le micro ou un canal, un second appui remet.</p><p>Au départ, elles sont éteintes et aucune touche n'est prise. Allumées, tes touches ne marchent plus dans le jeu ni dans tes autres applis : choisis-en que tu n'utilises pas. Éteindre les macros, en retirer une ou quitter Onde les rend.</p><p>Tu peux prendre F1 à F11, le pavé numérique (Verr Num allumé), les touches comme Inser ou Pause, ou une touche avec Ctrl ou Alt. « Windows refuse » : un autre programme a déjà cette touche.</p><p>Un message s'affiche à chaque appui, au même endroit que les alertes. Un jeu en plein écran exclusif peut le cacher ; la macro marche quand même.</p><p>Onde ne voit que les touches que tu as choisies, et n'appuie sur aucune touche à ta place.</p><div class="row"><button data-vers="macros">Voir la page Macros</button></div></div></details>
+<details><summary>Partager un réglage</summary><div><p>« Partager », dans Égaliseur et Micro, donne un code court. Ton ami le colle au même endroit et entend les mêmes bandes et les mêmes effets, réglages du mode Avancé compris.</p><p>Le code ne contient ni nom, ni appareil, ni appli. La correction du casque et « Ma voix » n'y sont pas : elles ne valent que pour ton matériel. Un code abîmé est refusé, et « Annuler » rend ton réglage.</p></div></details>
 <details><summary>L'égaliseur n'a pas d'effet</summary><div><ul><li>« Comparer sans effet » doit être éteint, et le profil différent de « Plat ».</li><li>Equalizer APO doit être activé sur la sortie que tu écoutes. Un pilote réinstallé, ou un logiciel comme Synapse ajouté ou retiré, la recrée : il faut l'activer de nouveau.</li><li>Un jeu ou un lecteur en mode exclusif ou ASIO contourne Equalizer APO. Coupe ce mode dans ses réglages.</li><li>Dans les propriétés de la sortie, sous Windows, les améliorations audio doivent être permises.</li></ul><div class="row"><button data-as="tester">Refaire le test du son</button><button data-vers="parametres">Voir Paramètres</button></div></div></details>
 <details><summary>Le mode d'Equalizer APO a changé</summary><div><p>Quand on valide DeviceSelector, il contrôle tous les appareils cochés, même ceux que tu n'as pas touchés. Si un mode ne passe pas son contrôle, il affiche une ligne rouge, puis en essaie un autre, souvent SFX/MFX. Ce n'est pas une panne : seul le résultat final compte. Onde te le signale et te demande si tu entends toujours bien : réponds Oui ou Non dans la bande du haut.</p></div></details>
 <details><summary>Le son est trop faible, ou il sature</summary><div><ul><li>Trop faible : monter des bandes oblige Onde à baisser l'ensemble, pour ne pas saturer. C'est le « préampli auto » ; Onde le dit sous les profils quand la baisse est forte ; au-delà de 10 dB, il montre ce qui la cause, avec un bouton pour couper chaque effet. Monte le volume de Windows, ou monte moins les bandes.</li><li>« Comparer sans effet » baisse aussi le son d'origine, pour que les deux paraissent aussi forts : tu juges le timbre, pas le niveau. C'est une estimation, qui dépend de la musique. « Même volume » la coupe. Couper l'égaliseur par l'icône près de l'horloge rend toujours le volume normal.</li><li>« Basses renforcées » s'ajoute à tes curseurs, mais s'arrête à +12 dB au total dans les graves. Des curseurs déjà plus hauts restent comme tu les as mis.</li><li>Sur le graphique : barres bleues, le son avec l'égaliseur ; ligne claire, le même son sans lui ; pointillé orange, ta courbe avec les effets. Barres et ligne sont remontées à la même hauteur pour rester lisibles : c'est l'image qui change, pas le son.</li><li>Il sature : un autre réglage s'ajoute peut-être à celui d'Onde, dans Equalizer APO ou dans le logiciel du casque. N'en garde qu'un.</li></ul></div></details>
@@ -223,9 +255,10 @@ let S={mode:'simple',by:false,spec:true,sel:0,preset:'Plat',mine:{},b:mk(P.Plat)
 const db=v=>(v>0?'+':'')+(+v).toFixed(1).replace('.',',')+' dB',hz=f=>f>=1000?+(f/1000).toFixed(1)+'k':''+Math.round(f);
 let hist=[],fut=[],last;
 // Deux réglages séparés, casque et micro. S, hist, fut et last sont ceux de la page affichée ; T garde l'autre.
-const PAGES={egaliseur:'Égaliseur',volumes:'Volumes',micro:'Micro',auto:'Profils automatiques',casque:'Casque',parametres:'Paramètres',aide:'Aide',assistant:'Installation',discord:'Configurer Discord'};
-let vue='egaliseur'; // page affichée ; « page » dit quel réglage elle modifie
+const PAGES={accueil:'Accueil',egaliseur:'Égaliseur',volumes:'Volumes',micro:'Micro',auto:'Profils automatiques',macros:'Macros',casque:'Casque',parametres:'Paramètres',aide:'Aide',assistant:'Installation',discord:'Configurer Discord'};
+let vue='accueil'; // page affichée ; « page » dit quel réglage elle modifie
 let page='casque';const T={casque:{},micro:{S:{mode:'simple',by:false,spec:true,sel:0,preset:'Plat',mine:{},b:mk(P.Plat),fx:[[false,0],[false,40],[false,0]],voix:'claire',k:100,ref:null},hist:[],fut:[]}};
+let act=''; // activité choisie dans l'Accueil
 let ecoute=50; // volume de l'écoute : hors de S, « Annuler » ne le touche pas
 const etat=p=>p===page?S:T[p].S,fournis=()=>livres(page);
 const commit=()=>{const j=JSON.stringify(S);if(j===last)return;hist.push(last);if(hist.length>60)hist.shift();fut=[];last=j;save();btn()};
@@ -236,7 +269,7 @@ function enFile(envoi,ecart,toujours){ // un appel à la fois, dans l'ordre, et 
  return async()=>{aFaire=true;if(enCours||!(pret||toujours))return;enCours=true;
   try{while(aFaire){aFaire=false;await envoi();if(!document.hidden)await attendre(ecart)}} // fenêtre cachée : le navigateur étirerait cette pause à 1 s
  finally{enCours=false}}}
-const save=enFile(async()=>{const r=await py('enregistrer',{...etat('casque'),micro:etat('micro'),ecoute,auto:A,vue,apoVus,discord:DG,calTard});if(r.erreur)dire('Réglages non enregistrés. '+r.erreur,true)},0);
+const save=enFile(async()=>{const r=await py('enregistrer',{...etat('casque'),micro:etat('micro'),ecoute,act:activite(),macros:{on:mcOn,l:MC},auto:A,vue,apoVus,discord:DG,calTard});if(r.erreur)dire('Réglages non enregistrés. '+r.erreur,true)},0);
 const btn=()=>{$('un').disabled=!hist.length;$('re').disabled=!fut.length};
 const go=(a,b)=>{if(!a.length)return;b.push(last);last=a.pop();S=JSON.parse(last);save();all()};
 
@@ -285,7 +318,7 @@ $('gd').onclick=e=>{const k=e.target.dataset.g,g=A.gardes[0];if(!k||!g||!pret)re
  A.gardes.shift();montrerGarde();decider();changer()};
 $('gd').addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.id=='gx')$('gd').querySelector('[data-g=nouveau]').click()});
 let tenu=false; // un point ou un curseur en cours de glissement : changer de profil dessous le déformerait
-document.addEventListener('pointerdown',e=>{tenu=!!e.target.closest?.('#sv,#fad,#fx')},true);
+document.addEventListener('pointerdown',e=>{tenu=!!e.target.closest?.('#sv,#fad,#fx,#a3,#ab1')},true);
 const lacher=()=>{if(tenu)setTimeout(()=>{tenu=false;decider()})};
 for(const n of['pointerup','pointercancel'])document.addEventListener(n,lacher);window.addEventListener('blur',lacher);
 function decider(){if(!ouvertes||!pret||tenu)return;const j=JSON.stringify(A);for(const p in T)choisir(p);if(j!==JSON.stringify(A))save();autos()}
@@ -374,7 +407,7 @@ class Graphe{
   s.addEventListener('pointermove',e=>{if(i<0)return;const r=s.getBoundingClientRect();bouger(i,20*1000**((e.clientX-r.left)/this.W),((this.H-24)/2-(e.clientY-r.top))*32/(this.H-60))});
   for(const n of['pointerup','pointercancel'])s.addEventListener(n,()=>{if(i>=0){i=-1;lacher()}})}
 }
-const GE=new Graphe($('cv'),$('sv')),GC=new Graphe($('cvx'),$('cvc'));let GX=null; // égaliseur ; calibration ; essai du son, recréé avec son étape
+const GE=new Graphe($('cv'),$('sv')),GC=new Graphe($('cvx'),$('cvc')),GA=new Graphe($('agc'),$('ags'));let GX=null; // égaliseur ; calibration ; essai du son, recréé avec son étape
 // Casque : ce que le réglage fait au volume. pre.casque est le préampli en place, y compris pendant la comparaison.
 const FORT=5.5,avecC=()=>E.correction?.actif&&E.correction.casque&&!E.sortie?.ecran; // dB : à partir de là, la baisse est expliquée
 function direVolume(){const mi=page=='micro',v=pre.casque,l=[];$('mvl').hidden=mi;$('mvs').setAttribute('aria-checked',!S.plein);
@@ -387,15 +420,15 @@ function direVolume(){const mi=page=='micro',v=pre.casque,l=[];$('mvl').hidden=m
 const CAUSES={bandes:'Tes curseurs',basses:FX[0],voix:FX[1],largeur:FX[2],correction:'Correction du casque'};let causesVues='';
 function direCauses(l){const h=l.length?'<b>Ce qui baisse le volume</b>'+l.map(([n,v])=>`<span>${CAUSES[n]} : ${virgule(v,1)} dB${n=='bandes'?'':`<button data-couper="${n}" aria-label="Couper, ${CAUSES[n]}">Couper</button>`}</span>`).join(''):'';$('vc').hidden=!h;if(h!==causesVues){causesVues=h;$('vc').innerHTML=fines(h)}}
 function draw(){if(vue=='assistant')return dessinerX();direVolume();
- GE.taille();$('by').setAttribute('aria-pressed',S.by);$('cut').hidden=!S.by;demander(S.spec||page=='micro'&&!$('cvz').hidden?Math.floor(GE.W/9):0);rideau();
+ GE.taille();$('by').setAttribute('aria-pressed',S.by);$('cut').hidden=!S.by;demander(S.spec||page=='micro'&&!$('cvz').hidden?Math.floor((vue=='accueil'?(GA.taille(),GA.W):GE.W)/9):0);rideau();if(vue=='accueil')montrerA();
  const r=resp(),fx=S.by?[]:plus[page].effets||[],a=fx.length?courbeDe(fx):null,avecFx=!!a&&a.some(v=>Math.abs(v)>=.1);$("gle").hidden=!avecFx;
  $('sv').innerHTML=`${GE.axes()}<g opacity="${S.by?.3:1}">${GE.courbe(r)}${avecFx?GE.total(r.map((v,i)=>v+a[i])):''}${GE.points(S.b,S.sel)}</g>`;
  const b=S.b[S.sel];$('info').textContent=`${hz(b.f)}Hz : ${db(b.g)}. ${S.by?'Sans effet':'Préampli auto : '+db(pre[page])}`.replace('kHz',' kHz').replace(/(\d)Hz/,'$1 Hz');
 }
 // Spectre : nombre de barres demandé à Python, une tous les 9 pixels, et la page qui les reçoit. Jamais d'ouverture du micro ici.
 let nb=0,nbp='casque';const reglerSpectre=enFile(async()=>{const mi=nbp=='micro';await py('spectre',mi?0:nb);await py('spectre_micro',mi?nb:0)},100);
-function demander(n){if(n===nb&&page===nbp)return;if(!n||page!==nbp)for(const g of[GE,GX,GC])g?.vider();nb=n;nbp=page;reglerSpectre()}
-function recevoir(h,p){if(page!=p||!nb||h.length%nb)return;if(vue=='assistant')GX?.barres(h.slice(0,nb),nb);else{GE.barres(S.spec?h:[],nb);rideau();if(p=='micro')barresV(h)}}
+function demander(n){if(n===nb&&page===nbp)return;if(!n||page!==nbp)for(const g of[GE,GA,GX,GC])g?.vider();nb=n;nbp=page;reglerSpectre()}
+function recevoir(h,p){if(page!=p||!nb||h.length%nb)return;if(vue=='assistant')GX?.barres(h.slice(0,nb),nb);else if(vue=='accueil')GA.barres(h,nb);else{GE.barres(S.spec?h:[],nb);rideau();if(p=='micro')barresV(h)}}
 window.recevoirSpectre=h=>recevoir(h,'casque');window.recevoirSpectreMicro=h=>recevoir(h,'micro');
 let panneMicro=false;function rideau(){const f=page=='micro'&&S.spec&&!!(veille||panneMicro)&&!microMort();$('gm').hidden=!f;$('gmb').hidden=!veille;$('gl').hidden=!S.spec||!nb||f||GE.vues.length<=nb}
 // « Tu entends la différence ? » : la courbe d'essai et le spectre du son qui sort vraiment
@@ -449,7 +482,7 @@ function recevoirVolumes(n){ // garde la valeur locale des réglages en train de
  const rang={apps:0,libres:0};V.applis.forEach(a=>{const id='a:'+a.id,ou=a.canal?'apps':'libres';let d=bloc(id);if(!d){d=document.createElement('div');d.className='app';d.dataset.id=id;
   d.innerHTML=`<span title="${esc(a.nom)}">${esc(a.nom)}</span><select data-canal="${esc(id)}" aria-label="Canal, ${esc(a.nom)}">${[['','Sans canal'],...Object.entries(N)].map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select>${reglage(id,a.nom)}${pct}${muet(id,a.nom)}`}
   const place=$(ou).children[rang[ou]++];if(place!==d){const f=d.contains(document.activeElement)&&document.activeElement;$(ou).insertBefore(d,place||null);if(f&&d.offsetParent)f.focus()}});
- ecrire('ln',`Sans canal (${rang.libres})`);$('lib').hidden=vue!='volumes'||!rang.libres;$('vide').hidden=!!rang.apps;for(const id of[...Object.keys(N).map(k=>'c:'+k),'g',...ids])montrer(id)}
+ ecrire('ln',`Sans canal (${rang.libres})`);$('lib').hidden=vue!='volumes'||!rang.libres;$('vide').hidden=!!rang.apps;for(const id of[...Object.keys(N).map(k=>'c:'+k),'g',...ids])montrer(id);if(pret&&vue=='accueil')balanceA()}
 document.addEventListener('input',e=>{const id=e.target.dataset.vol;if(id)geste(id,'vol',+e.target.value)});
 document.addEventListener('change',e=>{const id=e.target.dataset.canal;if(id)geste(id,'canal',e.target.value||null)});
 document.addEventListener('click',e=>{const id=e.target.dataset.muet;if(id&&voie(id))geste(id,'muet',!voie(id).muet)});
@@ -611,7 +644,7 @@ const envois=Object.fromEntries([['casque','appliquer'],['micro','appliquer_micr
   if(r.erreur)dire(r.erreur,true);else{if(p==page&&$('src').textContent!==fines(avis()?.[0]||''))barre();const x={effets:r.effets,basses:r.basses,causes:r.causes};if(r.preampli!==pre[p]||JSON.stringify(x)!==JSON.stringify(plus[p])){pre[p]=r.preampli;plus[p]=x;draw()}}},80)]));
 const envoyer=()=>envois[page]();
 // Bande sous la barre du haut : le premier problème qui compte pour la page affichée. [texte, page où le régler]
-function avis(){if(vue=='assistant')return null;if(INS.attente)return INS.seul?["Le mode d'Equalizer APO a changé. Tu entends toujours bien ?"]:["L'installation attend le redémarrage du PC.",'assistant','Voir'];if(MJ.avertir&&vue!='parametres'&&!E.erreur)return[`Onde ${MJ.trouvee.version} est disponible.`,'parametres','Voir'];const s=E.sortie,eq=vue=='egaliseur',mi=page=='micro';
+function avis(){if(vue=='assistant')return null;if(INS.attente)return INS.seul?["Le mode d'Equalizer APO a changé. Tu entends toujours bien ?"]:["L'installation attend le redémarrage du PC.",'assistant','Voir'];if(MJ.avertir&&vue!='parametres'&&!E.erreur)return[`Onde ${MJ.trouvee.version} est disponible.`,'parametres','Voir'];const s=E.sortie,eq=['accueil','egaliseur'].includes(vue),mi=page=='micro';
  if(E.erreur)return[E.erreur,pret&&'parametres'];if(!pret)return null;
  if(mi&&microMort())return null; // dit en grand dans la page
  if(!mi&&!E.branche)return['Pas encore branché : aucun effet sur le son.'];
@@ -714,9 +747,9 @@ const AS={
  desactiver:()=>['Retrouver le son',"<p>Onde peut retirer Equalizer APO de cet appareil : le son redevient comme avant, sans égaliseur.</p><p class=\"soft\">Si cela ne suffit pas, ouvre « Rendre le son » dans le menu Démarrer.</p>",[['accepter','Retirer et retrouver le son',1],['refuser','Revenir au test'],['finir','Laisser ainsi']]],
  difference:()=>['Tu entends la différence ?',`<p>Lance la musique, puis passe de « Sans » à « Avec » autant que tu veux. « Avec » doit être nettement plus sourd, au même volume.</p>${essaiX(1)}`,[['oui','Oui'],['non',"Non, c'est pareil"]]],
  sans_effet:e=>["Le son sort, sans l'égaliseur",`<ul><li>Dans les propriétés de la sortie, sous Windows, les améliorations audio doivent être permises.</li><li>Une appli en mode exclusif ou ASIO contourne Equalizer APO.</li></ul>${essaiX(1)}`,[['oui','Ça marche maintenant'],...(e.essaye?[]:[['accepter','Essayer SFX/MFX']]),['finir','Laisser ainsi']]],
- fin:e=>e.resultat=='ok'?['Tout est prêt',pretX(e)+calX(e),[['egaliseur','Choisir un premier profil',1],...(e.branche_micro&&!DG.fait?[['discord','Configurer Discord']]:[]),['tester','Refaire le test du son']]]:
+ fin:e=>e.resultat=='ok'?['Tout est prêt',pretX(e)+calX(e),[['accueil','Choisir un premier profil',1],...(e.branche_micro&&!DG.fait?[['discord','Configurer Discord']]:[]),['tester','Refaire le test du son']]]:
   [{non_branche:"Le son sort, sans l'égaliseur",sans_son:'Le son ne sort pas encore',sans_apo:'Sans égaliseur',plus_tard:'Plus tard',desactive:'Son retrouvé',desactive_redemarrer:'Redémarre le PC',sans_effet:"L'égaliseur n'agit pas encore"}[e.resultat]||'Installation',
-  `<p>${{non_branche:"L'égaliseur n'est pas branché : il n'agit pas sur le son. Tout est dans Paramètres.",sans_son:"Regarde la sortie choisie dans Windows et le câble ou la liaison du casque, puis refais le test. « Rendre le son », dans le menu Démarrer, remet le son d'avant Onde.",sans_apo:"Volumes, profils et batterie marchent. L'égaliseur demande Equalizer APO.",plus_tard:'Tu peux reprendre quand tu veux.',desactive:"Equalizer APO n'agit plus sur cet appareil.",desactive_redemarrer:"Equalizer APO est retiré de cet appareil. Le changement sera complet après un redémarrage.",sans_effet:'Le son marche. Les étapes détaillées sont dans Paramètres.'}[e.resultat]||"L'assistant reste disponible dans Paramètres."}</p>`,[['egaliseur',"Aller à l'égaliseur",1],['tester','Refaire le test du son'],['recommencer',"Recommencer l'installation"]]]};
+  `<p>${{non_branche:"L'égaliseur n'est pas branché : il n'agit pas sur le son. Tout est dans Paramètres.",sans_son:"Regarde la sortie choisie dans Windows et le câble ou la liaison du casque, puis refais le test. « Rendre le son », dans le menu Démarrer, remet le son d'avant Onde.",sans_apo:"Volumes, profils et batterie marchent. L'égaliseur demande Equalizer APO.",plus_tard:'Tu peux reprendre quand tu veux.',desactive:"Equalizer APO n'agit plus sur cet appareil.",desactive_redemarrer:"Equalizer APO est retiré de cet appareil. Le changement sera complet après un redémarrage.",sans_effet:'Le son marche. Les étapes détaillées sont dans Paramètres.'}[e.resultat]||"L'assistant reste disponible dans Paramètres."}</p>`,[['accueil',"Aller à l'accueil",1],['tester','Refaire le test du son'],['recommencer',"Recommencer l'installation"]]]};
 // La musique d'essai. Ses boutons ne passent pas par data-as : l'étape ne bouge pas, et rien n'est reconstruit pendant l'écoute.
 function essaiX(deux){return`<div class="essai">${deux?`<div class="graphe"><canvas id="cx" aria-hidden="true"></canvas><svg id="sx" role="img" aria-label="Courbe d'essai, avec le spectre du son"></svg></div>`:''}<div class="row"><button class="vif" id="ej" data-es="jouer">Écouter</button>${deux?`<div class="row duo" role="group" aria-label="Égaliseur d'essai"><button data-es="sans">Sans</button><button data-es="avec">Avec</button></div>`:''}<label class="soft vol">Volume de l'essai <span class="num" id="ew"></span><input type="range" id="ev" min="0" max="100"></label></div><p class="alerte" id="ee" role="status"></p></div>`}
 function majEssai(){const e=INS.essai;if(!e||!$('ej'))return dessinerX();ecrire('ej',e.joue?'Arrêter':'Écouter');$('ej').dataset.es=e.joue?'arreter':'jouer';ecrire('ee',e.erreur||'');
@@ -746,8 +779,8 @@ let suiviX;async function recevoirX(e){const avant=INS;INS=e;insLu=true;montrerX
  else if(avant.occupe||avant.etape!=e.etape){const l=await py('etat').catch(()=>null);if(l&&'sortie' in l){l.reglages=E.reglages;E=l;if(!e.essai?.joue){envois.casque();envois.micro()}}panneau()}else barre()}
 window.recevoirAssistant=e=>{recevoirX(e)};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-as]');if(!b||!pret)return;const a=b.dataset.as;
- if(a=='egaliseur'){aller('egaliseur');return($('pre').querySelector('[aria-pressed=true]')||$('pre').firstElementChild)?.focus()}
- if(a=='apres')return aller('egaliseur');if(a=='discord')return aller('discord');
+ if(a=='accueil'){aller('accueil');return $('act').firstElementChild.focus()}
+ if(a=='apres')return aller('accueil');if(a=='discord')return aller('discord');
  if(a=='ouvrir'){if(INS.etape=='fin')recevoirX(await py('assistant_faire','recommencer'));return aller('assistant')}
  if(b.closest('#as'))$('as').querySelectorAll('button').forEach(x=>x.disabled=true);else if(a!='oui')aller('assistant');
  if(INS.etape=='discord'&&a=='plus_tard')regleD();$('as').dataset.h='';const r=await py('assistant_faire',a,a=='activer'?$('am')?.getAttribute('aria-checked')=='true':null);
@@ -822,15 +855,15 @@ $('mpd').onclick=$('dcb').onclick=()=>aller('discord');
 // « Couper mon micro » : Python agit dans Windows, la page montre.
 let MK={n:-1},saisie=false;
 window.recevoirCoupure=e=>{if(!e||!('present' in e)||e.n<MK.n)return;MK=e;const c=e.coupe;$('mc').hidden=!e.present;$('mkp').classList.toggle('muette',false);
- for(const i of['mc','mkb']){$(i).classList.toggle('muette',c);$(i).lastChild.textContent=c?(i=='mc'?'Micro coupé':'Remettre mon micro'):'Couper mon micro'}$('mc').title=c?'Remettre mon micro':'Couper mon micro, pour toutes les applis';$('mkb').disabled=!e.present;
+ for(const i of['mc','mkb','amk']){$(i).classList.toggle('muette',c);$(i).lastChild.textContent=c?(i=='mc'?'Micro coupé':'Remettre mon micro'):'Couper mon micro'}$('mc').title=c?'Remettre mon micro':'Couper mon micro, pour toutes les applis';$('mkb').disabled=$('amk').disabled=!e.present;
  $('mk').hidden=!(c||e.partiel||e.reste);ecrire('mkt',e.reste?"Ton micro est resté coupé : la dernière fois, Onde n'a pas pu le remettre.":c?"Ton micro est coupé : aucune appli ne t'entend.":"Un de tes deux micros est coupé dans Windows : celui "+(e.defaut?'par défaut.':'des appels.'));
  ecrire('mke',!e.present?'Aucun micro détecté.':c?"Coupé pour toutes les applis.":'Toutes les applis peuvent t\'entendre.');if(!saisie){ecrire('mkr',e.raccourci||'aucun');ecrire('mkc',e.raccourci?'Changer':'Choisir');$('mkx').hidden=!e.raccourci;if(e.refus)ecrire('mkf',e.refus)}};
 const couperMic=async oui=>{const r=await py('couper_micro',oui);if(r.erreur){dire(r.erreur,true);return false}recevoirCoupure(r);return true};
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-mk]');if(b)couperMic(b.dataset.mk=='non'?false:!MK.coupe)});
 function micCoupe(){if(!MK.defaut)return false;$('dl').innerHTML=`<h2 id="dt">Ton micro est coupé</h2><p>Il est coupé dans Windows : le test n'entendrait rien. Remets-le, puis recommence.</p><div class="row"><button id="dn" autofocus>Annuler</button><button class="vif" id="dmk">Remettre mon micro</button></div>`;
  $('dn').onclick=()=>$('dl').close();$('dmk').onclick=async()=>{await couperMic(false);$('dl').close()};$('dl').showModal();return true}
-const finSaisie=()=>{saisie=false;recevoirCoupure(MK)},touches=async t=>{const r=await py('raccourci_micro',t);if(r.erreur)return ecrire('mkf',r.erreur);ecrire('mkf','');saisie=false;recevoirCoupure(r)};
-$('mkc').onclick=()=>{if(saisie)return finSaisie();saisie=true;ecrire('mkf','');ecrire('mkr','appuie sur les touches, par exemple Ctrl+Alt+M');ecrire('mkc','Annuler')};$('mkx').onclick=()=>touches(null);
+const finSaisie=()=>{saisie=false;py('saisir_touche',false);recevoirCoupure(MK)},touches=async t=>{const r=await py('raccourci_micro',t);if(r.erreur)return ecrire('mkf',r.erreur);ecrire('mkf','');if(saisie){saisie=false;py('saisir_touche',false)}recevoirCoupure(r)};
+$('mkc').onclick=()=>{if(saisie)return finSaisie();saisie=true;py('saisir_touche',true);ecrire('mkf','');ecrire('mkr','appuie sur les touches, par exemple Ctrl+Alt+M');ecrire('mkc','Annuler')};$('mkx').onclick=()=>touches(null);
 document.addEventListener('keydown',e=>{if(!saisie)return;e.preventDefault();e.stopPropagation();if(e.key=='Escape')return finSaisie();if([16,17,18,91,92,225].includes(e.keyCode))return;touches({ctrl:e.ctrlKey,alt:e.altKey,maj:e.shiftKey,vk:e.keyCode})},true);
 let garderRe=''; // dernier profil écouté : « Utiliser ce profil »
 const rejouer=async(c,x)=>{const r=await py('rejouer_micro',c,x);if(r.erreur)dire(r.erreur,true)};
@@ -843,12 +876,13 @@ $('gmb').onclick=()=>{veille='';touche=performance.now();pageMicro();rideau();$(
 $('mv').oninput=e=>{ecoute=+e.target.value;$('mw').textContent=ecoute+' %';ecouter()};$('mv').onchange=()=>save();
 const poserPage=v=>{vue=v;const p=v=='micro'?'micro':'casque';if(p==page)return;
  T[page]={S,hist,fut,last};page=p;({S,hist,fut,last}=T[p]);D.on=false};
-function aller(v){if(v==vue||!pret||v!='assistant'&&retenu())return;clearTimeout(frappe);commit();document.activeElement?.blur();if(DG.avant)rendreG();if(essaiC)gesteC('comparer',null);DG.revue=false;if(DG.n>7)DG.n=0;
+function aller(v){if(v==vue||!pret||v!='assistant'&&retenu())return;finSaisies();clearTimeout(frappe);commit();document.activeElement?.blur();if(DG.avant)rendreG();if(essaiC)gesteC('comparer',null);DG.revue=false;if(DG.n>7)DG.n=0;
  poserPage(v);save();pageMicro();panneau();all();ouvrirPage();$('vues').scrollTop=0;($('pg').querySelector(`[data-page=${v}]`)||(v=='discord'?$('gh'):$('ah'))||$('vues')).focus()}
 $('pg').onclick=e=>{const b=e.target.closest('button');if(b)aller(b.dataset.page)};
 $('pa').onclick=()=>aller('egaliseur');$('pm').onclick=()=>aller('micro');$('hv').onclick=()=>aller($('hv').dataset.vers);
 // ce qui se relit à chaque ouverture d'une page
 async function ouvrirPage(){try{
+ if(vue=='macros'){montrerM();donnerM()} // les profils ont pu changer, une touche refusée a pu se libérer
  if(vue=='casque'){chercheC=false;montrerC();chercherC();const[r,c]=await Promise.all([py('ecrans'),$('cl').innerHTML?{}:py('casques')]);
   if(r.ecrans)ecransLus=r.ecrans;montrerPosition();
   if(c.modeles){const ul=l=>`<ul style="margin:0;padding-left:20px">${l.map(m=>`<li>${esc(m.nom)}${m.lisible?m.teste?' <span class="soft">(testé)</span>':' <span class="soft">(non testé en vrai)</span>':m.note?` <span class="soft">${esc(m.note)}</span>`:''}</li>`).join('')}</ul>`,plis=(t,l)=>`<details style="margin-top:10px"><summary>${t} (${l.length})</summary>${ul(l)}</details>`,[bt,...reste]=c.modeles,parHC=reste.filter(m=>m.lisible&&!m.teste);
@@ -901,12 +935,83 @@ $('ms').onclick=()=>{S.mode='simple';all();commit()};$('ma').onclick=()=>{S.mode
 $('un').onclick=()=>go(hist,fut);$('re').onclick=()=>go(fut,hist);
 document.addEventListener('change',()=>commit());
 document.addEventListener('keydown',e=>{if(!['egaliseur','micro'].includes(vue)||!(e.ctrlKey||e.metaKey)||/text|number/.test(e.target.type))return;const k=e.key.toLowerCase();if(k=='z'){e.preventDefault();e.shiftKey?go(fut,hist):go(hist,fut)}if(k=='y'){e.preventDefault();go(fut,hist)}});
+// Accueil : les mêmes profils et volumes que les autres pages, avec moins de boutons
+const ACT={jeu:{n:'Jeu',c:'MMO et raid',b:-20,t:'voix et sorts clairs, jeu un peu plus fort que le chat',d:'<rect x="3" y="9" width="26" height="15" rx="7.500"/><path d="M10 13.500v6M7 16.500h6M20 18v.1M23.500 15v.1"/>'},musique:{n:'Musique',c:'Musique',b:0,t:'son chaud et équilibré',d:'<path d="M12 24V7l14-3v17"/><circle cx="8.500" cy="24" r="3.500"/><circle cx="22.500" cy="21" r="3.500"/>'},
+ film:{n:'Film',c:'Cinéma',b:-40,t:'dialogues nets et graves présents',d:'<rect x="3" y="7" width="26" height="18" rx="3"/><path d="m13.500 12 7 4-7 4z"/>'},appel:{n:'Appel',c:'Voix claire',m:'Discord claire',b:60,t:'voix claires, chat devant le reste',d:'<path d="M5 7h22v15H14l-6 5v-5H5z"/>'}};
+const POIDS=[[1,1,.6,.1,0,0,0,0,0,0],[0,0,-.1,-.2,.1,.6,1,.7,.1,0],[0,0,0,0,0,0,.1,.5,1,1]];
+let TA={ref:null,s:[0,0,0]}; // ref : bandes d'avant les trois curseurs. Il n'y a pas d'autre réglage que les 10 bandes.
+const activite=()=>{const p=etat('casque').preset;if(act&&p&&p!==ACT[act].c)act='';return act}; // un autre profil choisi ailleurs l'éteint
+const calcA=()=>TA.ref.map((g,i)=>{const d=TA.s.reduce((t,v,k)=>t+v*POIDS[k][i],0);return d?cl(Math.round((g+d)*2)/2,-12,12):g}); // curseurs à zéro : les bandes d'avant, au dixième près
+$('act').innerHTML=Object.entries(ACT).map(([k,a])=>`<button data-ac="${k}" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true">${a.d}</svg>${a.n}</button>`).join('');
+$('a3').innerHTML=['Graves','Voix','Aigus'].map((n,i)=>`<label>${n}<input type="range" data-a3="${i}" min="-8" max="8" step="1"><span class="num" id="a3-${i}"></span></label>`).join('');
+let vuA='';const poserA=(i,h)=>{if($(i).dataset.h!==h){$(i).dataset.h=h;$(i).innerHTML=h}};
+function montrerA(){const g=S.b.map(b=>b.g);if(!TA.ref||calcA().join()!==g.join())TA={ref:g,s:[0,0,0]}; // réglage changé ailleurs : on repart de lui
+ const r=resp(),fx=S.by?[]:plus.casque.effets||[],a=fx.length?courbeDe(fx):null;$('ags').innerHTML=`${GA.axes()}<g opacity="${S.by?.3:1}">${GA.courbe(r)}${a?GA.total(r.map((v,i)=>v+a[i])):''}</g>`;
+ TA.s.forEach((v,i)=>{const e=document.querySelector(`[data-a3="${i}"]`);e.value=v;ecrire('a3-'+i,(v>0?'+':'')+v)});
+ poserA('ap1',(S.preset?'':'<option value="">Réglage modifié</option>')+noms('casque').map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join(''));$('ap1').value=S.preset;
+ activite();for(const b of $('act').children)b.setAttribute('aria-pressed',b.dataset.ac==act);
+ ecrire('aw',act?`Onde a choisi « ${ACT[act].c} » : ${ACT[act].t}. Tu peux tout changer.`:'Un clic règle le casque et la balance. Tu peux tout changer ensuite.');
+ const m=etat('micro').preset,l=noms('micro').filter(n=>!Object.hasOwn(DEFAUTS,n));poserA('av1',l.map(n=>`<button data-av="${esc(n)}" aria-pressed="${n===m}">${esc(n)}</button>`).join(''));
+ ecrire('ax',microMort()?`Sans effet pour l'instant : ${microMort()[0]}. Ouvre la page Micro.`:m&&l.includes(m)?'Le même réglage que dans la page Micro.':`Réglage en cours : ${m||'modifié à la main'}.`);balanceA()}
+function balanceA(){const j=V.canaux.jeu,c=V.canaux.chat;$('ab1').disabled=!j||!c;if(!j||!c)return;const h=Math.max(j.vol,c.vol)||100;if(!(tenu&&document.activeElement===$('ab1')))$('ab1').value=j.vol>=c.vol?-(100-Math.round(c.vol/h*100)):100-Math.round(j.vol/h*100);ecrire('abj',`Jeu ${j.vol} %`);ecrire('abt',`Chat ${c.vol} %`)}
+function balancer(v){const j=V.canaux.jeu,c=V.canaux.chat;if(!j||!c)return;const h=Math.max(j.vol,c.vol)||100;geste('c:jeu','vol',Math.round(v>0?h*(100-v)/100:h));geste('c:chat','vol',Math.round(v<0?h*(100+v)/100:h));balanceA()}
+function ambiance(k){const a=ACT[k];poser('casque',contenu('casque',a.c));act=k;if(a.m)poser('micro',contenu('micro',a.m));balancer(a.b);autos();save();if(vue=='accueil')montrerA()}
+$('act').onclick=e=>{const k=e.target.closest('[data-ac]')?.dataset.ac;if(!k)return;ambiance(k);$('act').querySelector(`[data-ac=${k}]`).focus()};
+$('a3').oninput=e=>{TA.s[e.target.dataset.a3]=+e.target.value;calcA().forEach((g,i)=>S.b[i].g=g);S.preset='';sync()};
+$('ap1').onchange=()=>{if($('ap1').value)poser('casque',contenu('casque',$('ap1').value))}; // comme dans Égaliseur : un choix à la main
+$('az').onclick=()=>{act='';poser('casque',contenu('casque','Plat'))};$('af2').onclick=()=>aller('egaliseur');
+$('av1').onclick=e=>{const n=e.target.dataset.av;if(n){poser('micro',contenu('micro',n));autos();montrerA();[...$('av1').children].find(b=>b.dataset.av===n)?.focus()}};
+$('ab1').oninput=e=>balancer(+e.target.value);$('abc').onclick=()=>balancer(0);
+// Partager : Python fabrique et vérifie le code. Il contient les bandes et les effets, rien d'autre.
+$('pg1').onclick=async()=>{const p=page,{code,erreur}=await py('coder_reglage',p,etat(p));if(erreur)return dire(erreur,true);
+ $('dl').innerHTML=`<h2 id="dt">Partager ce réglage</h2><p>Envoie ce code à un ami. Il contient seulement les 10 bandes et les effets, rien sur toi.</p><div class="row"><input type="text" id="pgc" readonly value="${esc(code)}" aria-label="Code à partager" style="flex:1"><button class="vif" id="pgk">Copier</button></div><p>Tu as reçu un code ? Colle-le ici :</p><div class="row"><input type="text" id="pgr" placeholder="${p=='micro'?'ONDE-M-…':'ONDE-…'}" aria-label="Code reçu" autocomplete="off" spellcheck="false" style="flex:1"><button id="pge">Essayer</button></div><p class="soft">Il remplace le réglage affiché. « Annuler » le fait revenir.</p><p class="soft" id="pgs" role="status"></p><div class="row"><button id="dn">Fermer</button></div>`;
+ $('dn').onclick=()=>$('dl').close();$('pgk').onclick=async()=>{try{await navigator.clipboard.writeText(code);ecrire('pgs','Code copié.')}catch{$('pgc').select();ecrire('pgs','Code sélectionné : fais Ctrl + C.')}};
+ $('pgr').onkeydown=e=>{if(e.key=='Enter')$('pge').click()};
+ $('pge').onclick=async()=>{const r=await py('lire_code',p,$('pgr').value);if(!$('pgs'))return;if(r.erreur)return ecrire('pgs',r.erreur);$('dl').close();poser(p,{...r.reglage,preset:'',by:false,...(p=='micro'?{k:100,ref:null}:{})})};$('dl').showModal()};
+// Macros : une touche, une ou deux actions d'Onde. Python prend les touches dans Windows et prévient ici, même fenêtre fermée.
+const exemple=(vk,n,a)=>({t:{ctrl:false,alt:false,maj:false,vk},n,a:[a,'']});
+let MC=[exemple(118,'F7','act:jeu'),exemple(119,'F8','act:musique'),exemple(120,'F9','son'),exemple(121,'F10','micro')],mcOn=false,mcS=-1,mcT,mcE,mcR={};
+const EXEMPLES=JSON.stringify(MC);
+const couperV=(id,n)=>{const x=voie(id);if(!x)return n+' : rien à couper';geste(id,'muet',!x.muet);return n+(x.muet?' coupé':' remis')};
+const pasV=d=>{const g=V.general;if(!g)return'Volume : aucune sortie';geste('g','vol',cl(g.vol+d,0,100));return`Volume ${g.vol} %`};
+function actions(){return[['Ambiance',[...Object.entries(ACT).map(([k,a])=>['act:'+k,'Ambiance '+a.n]),['suiv','Ambiance suivante']]],
+ ['Couper',[['son','Couper tout le son'],['micro','Couper mon micro'],['m:jeu','Couper le jeu'],['m:chat','Couper le chat'],['m:media','Couper la musique']]],
+ ['Volume',[['plus','Monter le son'],['moins','Baisser le son']]],['Profil du casque',noms('casque').map(n=>['p:'+n,n])],['Style de voix',noms('micro').filter(n=>!Object.hasOwn(DEFAUTS,n)).map(n=>['v:'+n,'Voix '+n])]]}
+async function faireM(a){const[k,...r]=a.split(':'),v=r.join(':');
+ if(k=='act'&&Object.hasOwn(ACT,v)){ambiance(v);return'Ambiance '+ACT[v].n}if(k=='suiv'){const l=Object.keys(ACT),n=l[(l.indexOf(activite())+1)%l.length];ambiance(n);return'Ambiance '+ACT[n].n}
+ if(k=='son')return couperV('g','Son');if(k=='m')return couperV('c:'+v,{jeu:'Jeu',chat:'Chat',media:'Média'}[v]);
+ if(k=='micro'){const m=await py('coupure_micro');recevoirCoupure(m);const o=!MK.coupe,r=await py('couper_micro',o);if(r.erreur)return'Micro non changé. '+r.erreur;recevoirCoupure(r);return'Micro '+(o?'coupé':'remis')}
+ if(k=='plus')return pasV(10);if(k=='moins')return pasV(-10);if(k!='p'&&k!='v')return'';const p=k=='p'?'casque':'micro';if(!noms(p).includes(v))return'Profil supprimé';poser(p,contenu(p,v));autos();return(k=='p'?'Casque : ':'Voix : ')+v}
+async function lancerM(m){const l=m.a.filter(Boolean),dit=[];if(l.length){const r=await py('volumes');if(!r.erreur)recevoirVolumes(r)} // fenêtre fermée, la page relit les volumes trop rarement
+ for(const a of l)dit.push(await faireM(a));const t=dit.length?(m.n?m.n+' : ':'')+dit.filter(Boolean).join(', '):'Choisis une action pour cette macro';
+ if(document.hasFocus()){$('mcd').textContent=fines(t);$('mcd').hidden=false;clearTimeout(mcT);mcT=setTimeout(()=>$('mcd').hidden=true,2200)}
+ else if(!(l.length==1&&l[0]=='micro'&&/(coupé|remis)$/.test(t)))await py('annoncer_macro',t)} // « Couper mon micro » a déjà son message
+let fileM=Promise.resolve();const appelerM=m=>fileM=fileM.then(()=>lancerM(m)).catch(e=>console.error(e)); // une à la fois, dans l'ordre
+const memeT=(a,b)=>!!a&&!!b&&['ctrl','alt','maj','vk'].every(k=>a[k]===b[k]);
+window.recevoirMacro=t=>{if(!pret||!mcOn||vue=='assistant')return;const m=MC.find(m=>memeT(m.t,t));if(m)appelerM(m)};
+const donnerM=enFile(async()=>{const l=MC.map(m=>m.t),r=await py('macros',mcOn,l);mcR=Object.fromEntries(Object.entries(r.refus||{}).map(([i,t])=>[MC.findIndex(m=>memeT(m.t,l[i])),t]));if(r.erreur)mcR={'-1':r.erreur};direM()},0);
+const direM=t=>{ecrire('mce',t??(mcOn?Object.values(mcR).join(' '):''));ecrire('mco',(mcOn?'':JSON.stringify(MC)===EXEMPLES?'Voici quatre exemples. Aucune touche n\'est prise : change ou retire ce que tu veux, puis allume « Macros ». ':'Macros éteintes : aucune touche n\'est prise. ')+'Une touche prise par Onde ne marche plus dans le jeu, ni dans tes autres applis.');$('mon').setAttribute('aria-checked',mcOn)};
+function changeM(){save();montrerM();donnerM()}
+function montrerM(){const ch=(i,k,titre,vide)=>{const v=MC[i].a[k],l=actions();return`<label>${titre}<select data-mca="${i}:${k}"><option value="">${vide}</option>${v&&!l.some(([,x])=>x.some(([a])=>a===v))?`<option value="${esc(v)}" selected>${esc(v.replace(/^[pv]:/,''))} (supprimé)</option>`:''}${l.map(([g,l])=>`<optgroup label="${g}">${l.map(([v,n])=>`<option value="${esc(v)}"${MC[i].a[k]===v?' selected':''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}</select></label>`};
+ $('mcl').innerHTML=MC.map((m,i)=>`<div class="mc"><div class="ch1">Touche<button class="tch${mcS==i?' att':''}" data-mct="${i}" aria-label="Changer la touche ${esc(m.n)}">${mcS==i?'Appuie…':esc(m.n||'Choisir')}</button></div>${ch(i,0,'Action','Choisir')}${ch(i,1,'Et aussi (facultatif)','Rien')}<div class="row"><button data-mcj="${i}">Essayer</button><button data-mcr="${i}">Retirer</button></div></div>`).join('')||'<p class="soft">Aucune macro.</p>'}
+// Choisir une touche : celles d'Onde sont rendues pendant ce temps, sinon elles n'arriveraient pas ici.
+async function saisirM(i){finSaisies();mcS=i;await py('saisir_touche',true);clearTimeout(mcE);mcE=setTimeout(finSaisies,20000);direM('');montrerM();cibleM(i)}
+const cibleM=i=>document.querySelector(`[data-mct="${i}"]`)?.focus();
+function finM(){if(mcS<0)return;const i=mcS;mcS=-1;clearTimeout(mcE);py('saisir_touche',false).then(()=>donnerM());montrerM();if(vue=='macros')cibleM(i)}
+const finSaisies=()=>{finM();if(saisie)finSaisie()};window.addEventListener('blur',finSaisies);
+let essaiT=false;document.addEventListener('keydown',async e=>{if(mcS<0)return;e.preventDefault();e.stopPropagation();if(e.key=='Escape')return finM();if([16,17,18,91,92,225].includes(e.keyCode)||e.repeat||essaiT)return;
+ const c=/^Numpad(\d)$/.exec(e.code),i=mcS,m=MC[i],t={ctrl:e.ctrlKey,alt:e.altKey,maj:e.shiftKey,vk:c?96+ +c[1]:e.code=='NumpadDecimal'?110:e.code=='NumpadEnter'?0:e.keyCode};essaiT=true;
+ try{const r=await py('touche_macro',t,MC.filter((_,j)=>j!=i).map(m=>m.t));if(mcS!=i||MC[i]!==m)return;if(r.erreur)return direM(r.erreur);m.t=r.touche;m.n=r.nom;finM();save()}finally{essaiT=false}},true);
+$('mcl').onclick=e=>{const d=e.target.dataset;if(d.mct!=null)mcS==d.mct?finM():saisirM(+d.mct);else if(d.mcj!=null)appelerM(MC[d.mcj]);else if(d.mcr!=null){finM();MC.splice(+d.mcr,1);changeM();$('mca').focus()}};
+$('mcl').onchange=e=>{const[i,k]=(e.target.dataset.mca||'').split(':');if(k){MC[i].a[k]=e.target.value;save()}};
+$('mca').onclick=()=>{finM();MC.push({t:null,n:'',a:['','']});save();saisirM(MC.length-1)};
+$('mon').onclick=()=>{finM();mcOn=!mcOn;changeM()};montrerM();direM();
 $('vues').inert=true;all(); // une seule page visible, sans rien pouvoir y changer avant la lecture des réglages
 let reessai;async function boot(){clearTimeout(reessai);
  if(!suivi){suivi=true;suivreVolumes();suivreSorties()}
  py('coupure_micro').then(recevoirCoupure).catch(()=>{});const[lus,ins]=await Promise.all([py('etat').catch(e=>({erreur:String(e)})),py('assistant_etat').catch(()=>null)]);if(pret)return;E=lus;
  if(!('sortie' in E)){panneau();reessai=setTimeout(boot,5000);return} // fenêtre peut-être cachée : personne ne cliquera
- pret=true;$('vues').inert=false;const{micro:om,ecoute:oe,auto:oa,vue:ov,apoVus:ap,discord:od,calTard:oc,...o}=E.reglages||{};if(oe>=0&&oe<=100)ecoute=oe;calTard=oc===true;
+ pret=true;$('vues').inert=false;const{micro:om,ecoute:oe,act:oy,macros:oq,auto:oa,vue:ov,apoVus:ap,discord:od,calTard:oc,...o}=E.reglages||{};if(oe>=0&&oe<=100)ecoute=oe;if(Object.hasOwn(ACT,oy))act=oy;if(Array.isArray(oq?.l)){mcOn=oq.on===true;MC=oq.l.filter(m=>m&&Array.isArray(m.a)&&(m.t===null||Number.isInteger(m.t?.vk))).slice(0,50).map(m=>({t:m.t&&{ctrl:m.t.ctrl===true,alt:m.t.alt===true,maj:m.t.maj===true,vk:m.t.vk},n:m.t?String(m.n):'',a:[0,1].map(i=>typeof m.a[i]=='string'?m.a[i]:'')}))}calTard=oc===true;
  const lu=(d,o)=>o&&Array.isArray(o.b)&&o.b.length==10&&Array.isArray(o.fx)&&o.fx.length==3?{...d,...o,by:false,voix:Object.hasOwn(VOIX,o.voix)?o.voix:'claire'}:d; // jamais coupé au démarrage
  S=lu(S,o);if(Object.hasOwn(P,S.preset))S.b=mk(P[S.preset]);last=JSON.stringify(S);const m=T.micro;m.S=lu(m.S,om);{const s=m.S;if(om&&!('k' in om))s.spec=true;if(!(s.k>=0&&s.k<=150))s.k=100;if(!(Array.isArray(s.ref)&&s.ref.length==10&&s.ref.every(Number.isFinite))){s.ref=null;s.k=100}
   if(Object.hasOwn(livres('micro'),s.preset))s.b=doser(mk(PM[s.preset]),PM[s.preset],s.k)} // valeurs d'un profil fourni changées par une nouvelle version
@@ -920,9 +1025,9 @@ let reessai;async function boot(){clearTimeout(reessai);
    gardes:(Array.isArray(oa.gardes)?oa.gardes:[]).filter(g=>g&&Object.hasOwn(T,g.p)&&vrai(g.x)&&typeof g.nom=='string')};montrerGarde()}
  if(od&&od.n>=0&&od.n<=8&&Array.isArray(od.faits)){DG={...DG,n:od.n>7?0:od.n|0,regle:typeof od.regle=='string'?od.regle:od.fait===true?nomD():null,contourne:od.contourne===true,faits:od.faits.slice(0,6).map(x=>x===true),fait:od.fait===true};if(lu(null,od.avant)){DG.avant=son({...od.avant,by:false});DG.pose=od.pose;etat('micro').by=false;rendreG()}} // Onde fermé pendant le test : le réglage d'avant revient
  for(const p in apoVus)if(Array.isArray(ap?.[p]))apoVus[p]=ap[p].filter(n=>typeof n=='string');
- if(ins?.etape)INS=ins;insLu=true;poserPage(INS.attente||INS.montrer||INS.etape=='accueil'&&(!E.reglages||ov=='assistant')?'assistant':Object.hasOwn(PAGES,ov)&&ov!='assistant'?ov:'egaliseur');
+ if(ins?.etape)INS=ins;insLu=true;poserPage(INS.attente||INS.montrer||INS.etape=='accueil'&&(!E.reglages||ov=='assistant')?'assistant':Object.hasOwn(PAGES,ov)&&ov!='assistant'?ov:'accueil');
  if(vue=='micro'){veille="Micro fermé. Clique dans la page pour l'ouvrir.";ecrire('md',veille)} // jamais ouvert sans un geste
- surveiller();pageMicro();panneau();all();ouvrirPage();envoyer();envois[page=='micro'?'casque':'micro']();
- if(vue=='assistant')save();recevoirX(INS);py('maj').then(recevoirM).catch(()=>{});new ResizeObserver(draw).observe($('g'));new ResizeObserver(()=>dessinerV()).observe($('cvh'))}
+ surveiller();pageMicro();panneau();all();ouvrirPage();if(vue!='macros')donnerM();envoyer();envois[page=='micro'?'casque':'micro']();
+ if(vue=='assistant')save();recevoirX(INS);py('maj').then(recevoirM).catch(()=>{});new ResizeObserver(draw).observe($('g'));new ResizeObserver(()=>dessinerV()).observe($('cvh'));new ResizeObserver(()=>{if(vue=='accueil')draw()}).observe($('acg'))}
 if(window.pywebview?.api?.etat)boot();else window.addEventListener('pywebviewready',boot);
 }</script></body></html>

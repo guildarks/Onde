@@ -36,7 +36,7 @@ class InstanceUnique(unittest.TestCase):
 class PageTest(unittest.TestCase):
     def test_un_nom_par_element(self):
         """Deux éléments du même nom : le code du second agirait sur le premier. dn et dt : une seule boîte à la fois."""
-        noms = re.findall(r'\bid="([a-z0-9]+)"', PAGE.read_text("utf-8"))
+        noms = re.findall(r'\bid="([A-Za-z0-9-]+)"', PAGE.read_text("utf-8"))
         self.assertEqual({n for n in noms if noms.count(n) > 1} - {"dn", "dt"}, set())
 
 

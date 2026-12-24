@@ -57,7 +57,7 @@ class Aide(unittest.TestCase):
         self.assertRegex(PAGE, r'id="ai-hq">Écris à la personne qui t\'a donné Onde')  # montré tant que l'adresse est vide
         self.assertIn("$('ai-hi').hidden=!r.issues;$('ai-hq').hidden=!!r.issues;", PAGE)
         self.assertEqual(identite.MISES_A_JOUR + identite.CLE_PUBLIQUE, "")  # mises à jour éteintes
-        self.assertEqual(identite.CODE_SOURCE, "")  # dépôt privé : la page Issues y est invisible. À remplir pour la version publique
+        self.assertEqual(identite.CODE_SOURCE, "https://github.com/guildarks/Onde")  # l'Aide montre la page Issues
 
     def test_libelles_cites(self):
         for t in ("Comparer sans effet", "Tester ma voix", "Brancher le micro", "Micro ouvert"):

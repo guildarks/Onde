@@ -19,6 +19,7 @@ from .batterie.surveillance import Surveillance
 from .coupure import Coupure
 from .fermeture import Fermeture
 from .identite import NOM, nommer, page
+from .macros import Macros
 from .maj import MisesAJour, plein_ecran
 from .melangeur import Melangeur
 from .micro import Micro
@@ -91,7 +92,7 @@ def accueillir(assistant, dossier):
 
 
 def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=None,
-          options_api=None, options_batterie=None, creer_zone=Zone, systeme_assistant=None, options_maj=None, options_coupure=None, **options):
+          options_api=None, options_batterie=None, creer_zone=Zone, systeme_assistant=None, options_maj=None, options_coupure=None, options_macros=None, **options):
     spectre = Spectre(lambda barres: fenetre.run_js(f"recevoirSpectre({barres})"))
     micro = Micro(lambda etat: fenetre.run_js(f"recevoirMicro({json.dumps(etat)})"),
                   spectre=lambda barres: fenetre.run_js(f"recevoirSpectreMicro({barres})"),
@@ -108,6 +109,12 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     coupure = Coupure((essai or reglages.DOSSIER) / "coupure.json", lambda etat: creee.wait() and fenetre.run_js(f"recevoirCoupure({json.dumps(etat)})"),
                       annoncer, zone.micro, **(options_coupure or {}))
 
+    macros = Macros(lambda touche: creee.wait() and fenetre.run_js(f"recevoirMacro({json.dumps(touche)})"), **(options_macros or {}))
+
+    def annoncer_macro(texte):
+        r = batterie.etat()
+        carte.message(texte, "", "", None, r["position"], r["ecran"], 2.5)
+
     fermeture = Fermeture((essai or reglages.DOSSIER) / "fenetre.json", lambda: zone.posee,
                           lambda: visible() and fenetre.evaluate_js("recevoirFermeture()"), lambda: cacher(), lambda: quitter())
 
@@ -123,7 +130,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     accueillir(assistant, dossier)
     maj = MisesAJour(dossier / "maj.json", lambda etat: fenetre.run_js(f"recevoirMaj({json.dumps(etat)})"),
                      **{"en_jeu": lambda: plein_ecran() or any(a["canal"] == "jeu" for a in melangeur.etat()["applis"]), **(options_maj or {})})
-    liens = {"assistant": assistant, "taille": lambda p: taille.regler(p), "maj": maj, "coupure": coupure, "batterie": batterie, "regler_spectre": spectre.regler, "dire_courbe": spectre.egaliseur, "melangeur": melangeur, "micro": micro, "visible": lambda: visible(),
+    liens = {"assistant": assistant, "taille": lambda p: taille.regler(p), "maj": maj, "coupure": coupure, "macros": macros, "annoncer_macro": annoncer_macro, "batterie": batterie, "regler_spectre": spectre.regler, "dire_courbe": spectre.egaliseur, "melangeur": melangeur, "micro": micro, "visible": lambda: visible(),
              "fermeture": fermeture, "menu": lambda m: setattr(zone, "menu", m),
              "prevenir": lambda *textes: prevenir(*textes),
              "veilleur": veilleur, "demander_fichier": lambda: demander_fichier(), **(options_api or {})}
@@ -181,6 +188,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
         """Fenêtre et icône partent tout de suite ; le son redevient neutre en une seconde, puis Onde se termine."""
         try:
             zone.arreter()
+            macros.arreter()  # les touches reviennent tout de suite aux autres applis
             with contextlib.suppress(OSError):
                 coupure.rendre()
             cacher()  # arrête aussi la musique d'essai et rend onde.txt
@@ -195,6 +203,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
 
     def arreter():
         coupure.arreter()  # d'abord : Windows peut couper court
+        macros.arreter()
         assistant.silence(dire=False)
         if not fermeture.egaliseur_garde:  # déjà fait par quitter(), sauf si Windows ferme Onde : aussitôt, alors
             api._neutraliser(doucement=False)

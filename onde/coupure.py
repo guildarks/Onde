@@ -120,6 +120,7 @@ class Coupure:
         self._fini, self._reveil = False, _kernel32.CreateEventW(None, False, False, None)
         self._micros, self._vu, self._n = None, None, 0  # [(identifiant, muet)] ; ce que la page montre
         self._coupes, self._raccourci, self._discord = [], None, False  # micros coupés par Onde
+        self._suspendu = False
         self._reste, self._refus = False, ""  # coupé depuis un plantage ; raccourci pris par un autre programme
 
     # --- pour la page, l'icône et la fermeture
@@ -138,6 +139,16 @@ class Coupure:
     def choisir_raccourci(self, r):
         r = verifier(r)
         return self._faire(lambda: self._changer_raccourci(r))
+
+    @property
+    def raccourci(self):
+        return self._raccourci
+
+    def suspendre(self, oui):
+        """Pendant qu'on choisit une touche : le raccourci n'arriverait pas à la page, et couperait le micro."""
+        self._suspendu = oui is True
+        if self._raccourci:
+            self._faire(self._reposer)
 
     def rendre(self):
         """Onde se ferme : les micros qu'il a coupés sont remis. Rien d'autre n'est touché."""
@@ -221,6 +232,12 @@ class Coupure:
             return
         reglages.ecrire(self._fichier, {"coupes": coupes, "raccourci": self._raccourci, "discord": self._discord, **plus})
         self._coupes = coupes
+
+    def _reposer(self):
+        if self._suspendu:
+            self._poser(None)
+        else:
+            self._refus = "" if self._poser(self._raccourci) else "Ce raccourci est pris par un autre programme."
 
     def _basculer(self):
         micros = self._lire()

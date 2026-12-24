@@ -226,6 +226,7 @@ def _dessiner(k, titre, nom, fin, niveau, grave):
     mesure = Graphics.FromImage(Bitmap(1, 1))
     mesure.TextRenderingHint = TextRenderingHint.AntiAlias
     lignes = couper(nom, fin, lambda t: mesure.MeasureString(t, petite, PointF(0.0, 0.0), serre).Width, (LARGEUR - 74 - 34) * k)
+    seul = couper(titre, "", lambda t: mesure.MeasureString(t, grande, PointF(0.0, 0.0), serre).Width, (LARGEUR - 74 - 34) * k) if not nom + fin else []
     mesure.Dispose()
     hauteur = HAUTEUR + LIGNE * (len(lignes) - 1)
 
@@ -257,7 +258,9 @@ def _dessiner(k, titre, nom, fin, niveau, grave):
         g.FillPath(SolidBrush(couleur), arrondi(x + 4, y + 4, max(3.0, 30 * niveau / 100), 13, min(2.5, max(3.0, 30 * niveau / 100) / 2)))
 
     gauche = OMBRE + 74
-    g.DrawString(titre, grande, SolidBrush(encre), PointF(float(gauche * k), float((OMBRE + 15) * k)), serre)
+    for i, ligne in enumerate(seul or [titre]):  # un titre sans texte dessous est centré, sur deux lignes au plus
+        y = OMBRE + (HAUTEUR - 22 * len(seul)) / 2 + 22 * i if seul else OMBRE + 15
+        g.DrawString(ligne, grande, SolidBrush(encre), PointF(float(gauche * k), float(y * k)), serre)
     for i, ligne in enumerate(lignes):
         g.DrawString(ligne, petite, SolidBrush(doux), PointF(float(gauche * k), float((OMBRE + 39 + LIGNE * i) * k)), serre)
     croix = Pen(doux, float(1.6 * k))
