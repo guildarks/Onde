@@ -167,11 +167,11 @@ class ApiTest(unittest.TestCase):
 
     def test_ouvrir_selecteur(self):
         ouverts = []
-        self.api._trouver_selecteur, self.api._demarrer = lambda: "D.exe", ouverts.append
+        self.api._trouver_selecteur, self.api._demarrer = lambda: Path("C:/apo/D.exe"), lambda exe, cwd: ouverts.append((exe, cwd))
         self.assertEqual(self.api.ouvrir_selecteur(), {})
-        self.assertEqual(ouverts, ["D.exe"])
+        self.assertEqual(ouverts, [(Path("C:/apo/D.exe"), str(Path("C:/apo")))])  # sinon : « no Qt platform plugin could be initialized »
 
-        def refuser(chemin):
+        def refuser(chemin, cwd):
             raise OSError(0, "annulé", chemin, numero)
         self.api._demarrer = refuser
         for numero, erreur in ((1223, False), (5, True)):  # 1223 : l'utilisateur a dit non à Windows

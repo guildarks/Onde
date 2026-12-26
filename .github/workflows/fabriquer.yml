@@ -48,6 +48,12 @@ jobs:
           $p = Start-Process $f -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/PORTABLE=1", "/DIR=$env:GITHUB_WORKSPACE\.outils\inno" -Wait -PassThru
           if ($p.ExitCode) { throw "Inno Setup : code $($p.ExitCode)" }
 
+      - name: Fabriquer la liaison du surround (Rust est déjà sur la machine)
+        run: python outils/fabriquer_surround.py
+
+      - name: Télécharger VB-CABLE chez VB-Audio, empreinte et signature vérifiées
+        run: python outils/telecharger_vbcable.py
+
       - name: Tests
         run: python -m unittest discover -s tests -t .
 

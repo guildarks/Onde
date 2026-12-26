@@ -16,6 +16,7 @@ from .batterie import casques
 from .correction import FREQUENCES, LIMITE, Corrections
 from .voix import REFERENCES, MaVoix, reference
 from .identite import nommer
+from .scanner import Scanner
 from .config_apo import Bande, Effets, causes, doser_basses, filtres, generer, preampli, preampli_voix, volume_percu
 from .sorties import lire_micro as _lire_micro
 from .sorties import lire_sortie as _lire_sortie
@@ -46,9 +47,9 @@ class Api:
     def __init__(self, reglages=REGLAGES, trouver_apo=apo.dossier_config, lire_sortie=_lire_sortie,
                  regler_spectre=lambda nombre: None, dire_courbe=lambda courbe: None, melangeur=None,
                  visible=lambda: True, lire_micro=_lire_micro, micro=None,
-                 veilleur=None, lire_applis=applis.applis_visibles, demander_fichier=lambda: None,
+                 veilleur=None, lire_applis=applis.applis_visibles, demander_fichier=lambda: None, demander_dossier=lambda: None,
                  batterie=None, corrections=None, ma_voix=None, demarrage=_demarrage, prevenir=lambda titre, nom, fin: None,
-                 fermeture=None, assistant=None, taille=lambda petite: None, maj=None, coupure=None, macros=None, annoncer_macro=lambda texte: None, menu=lambda m: None,
+                 fermeture=None, assistant=None, taille=lambda petite: None, maj=None, coupure=None, surround=None, macros=None, annoncer_macro=lambda texte: None, menu=lambda m: None,
                  lire_appareils=sorties.appareils_par_defaut, trouver_selecteur=apo.selecteur, trouver_casque=casques.trouver_seul, demarrer=os.startfile):
         self._reglages = Path(reglages)
         self._trouver_apo = trouver_apo
@@ -62,6 +63,7 @@ class Api:
         self._veilleur = veilleur
         self._lire_applis = lire_applis
         self._demander_fichier = demander_fichier
+        self._demander_dossier, self._scanner = demander_dossier, Scanner()
         self._batterie = batterie
         self._corrections = corrections or Corrections(self._reglages.parent)
         self._ma_voix, self._micro_lu = ma_voix or MaVoix(self._reglages.parent), None  # micro de la lecture en cours
@@ -73,6 +75,7 @@ class Api:
         self._assistant, self._taille = assistant, taille
         self._maj = maj
         self._coupure = coupure  # « Couper mon micro »
+        self._surround = surround  # essai 7.1, ou None
         self._macros, self._annoncer_macro = macros, annoncer_macro
         self._lire_appareils = lire_appareils
         self._trouver_selecteur = trouver_selecteur
@@ -112,6 +115,8 @@ class Api:
         """Calcule le préampli et, si Onde est branché, écrit onde.txt."""
         bandes, effets, actif = _lire_reglage(reglage)
         effets = effets._replace(propres=self._corrections.poses())
+        if self._surround and self._surround.marche:  # élargir par-dessus brouillerait les directions ; le réglage, lui, reste
+            effets = effets._replace(largeur=0)
         voulus, effets = effets, doser_basses(bandes, effets)
         pose, guid = (bandes, effets, actif), effets.propres and (self._sortie() or {}).get("guid")
         ici = effets.de(bandes, guid)  # avec la correction du casque de cette sortie
@@ -283,6 +288,39 @@ class Api:
     def coupure_micro(self):
         return self._coupure.etat() if self._coupure else {}
 
+    def surround(self, ordre=None, *args):
+        """Essai « Surround 7.1 virtuel » : exécute l'ordre s'il y en a un, puis rend l'état. Sans _expose : le verrou ne sert pas ici."""
+        if not self._surround:
+            return {"possible": False}
+        ordres = {"activer": self._surround.activer, "comparer": self._surround.comparer, "ajouter": self._surround.ajouter, "retirer": self._surround.retirer,
+                  "sortie": self._surround.choisir_sortie, "cable": self._surround.installer_cable, "defauts": self._surround.regler_defauts, "vu": self._surround.vu, "repondre": self._surround.repondre, "proposer": self._surround.regler_proposer, "son": self._surround.ouvrir_son}
+        try:
+            if ordre:
+                ordres[ordre](*args)
+            return self._surround.etat()
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return {"erreur": nommer(str(e))}
+
+    def scanner(self, ordre=None, exes=()):
+        """« Chercher mes jeux 7.1 » : lanceurs, dossier, arreter, ajouter, ou seulement l'état. Sans _expose, comme surround."""
+        try:
+            if ordre == "lanceurs":
+                self._scanner.lancer()
+            elif ordre == "dossier":
+                if dossier := self._demander_dossier():
+                    self._scanner.lancer(dossier)
+            elif ordre == "arreter":
+                self._scanner.arreter()
+            elif ordre == "ajouter":
+                for j in self._scanner.etat()["jeux"]:
+                    if j["exe"] in exes:
+                        self._surround.ajouter(j["exe"], j["nom"])
+            elif ordre:
+                raise ValueError("Ordre inconnu.")
+            return self._scanner.etat()
+        except (OSError, ValueError, TypeError) as e:
+            return {"erreur": nommer(str(e))}
+
     @_expose
     def raccourci_micro(self, touches):
         if touches and self._macros and self._macros.sert(touches):
@@ -388,6 +426,12 @@ class Api:
                 "batterie": self._batterie and self._batterie.etat()}
 
     @_expose
+    def remettre_appareils(self):
+        """Le vrai micro et le casque à la place du câble (ou de l'écran, pour les appels), sur un clic."""
+        sorties.remettre()
+        return {}
+
+    @_expose
     def surveiller(self, exes):
         """Applis associées à un profil ; rend celles qui sont ouvertes."""
         return self._veilleur.surveiller(exes)
@@ -444,7 +488,8 @@ class Api:
     def ouvrir_selecteur(self):
         """Ouvre DeviceSelector, sans rien y changer. Sans _expose : Windows demande d'abord l'accord de l'utilisateur."""
         try:
-            self._demarrer(self._trouver_selecteur())
+            exe = self._trouver_selecteur()
+            self._demarrer(exe, cwd=str(Path(exe).parent))  # ouvert d'ailleurs, il ne trouve pas ses fichiers : « no Qt platform plugin »
         except OSError as e:
             if e.winerror != 1223:  # demande de Windows refusée par l'utilisateur
                 return {"erreur": f"DeviceSelector ne s'ouvre pas : {e.strerror or e}"}

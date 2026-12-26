@@ -1,0 +1,6 @@
+VB-CABLE est une application de VB-Audio (Vincent Burel) : www.vb-cable.com
+C'est un « donationware » : chaque don est bienvenu. VB-CABLE is a donationware, all participations are welcome.
+Licence : https://vb-audio.com/Services/licensing.htm
+
+Il n'est installé que si tu le demandes, par son propre installeur. Son paquet officiel est joint tel quel, sans modification.
+Il ne fait pas partie du code d'Onde et n'est pas couvert par sa licence.

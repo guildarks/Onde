@@ -644,8 +644,9 @@ class SurveillanceTest(unittest.TestCase):
         self.assertEqual(self.s.etat()["etat"], "lecture")
         self.passer(5)  # troisième lecture sans réponse
         self.assertEqual((self.s.etat()["etat"], self.s.etat()["ancien"], len(self.lectures) - n), ("echec", None, 3))
-        self.passer(35)  # un nouvel essai tout seul, 30 s après
-        self.assertEqual(len(self.lectures) - n, 4)
+        self.passer(45)  # de nouveaux essais tout seuls, toutes les 5 s pendant la première minute
+        self.assertEqual({b - a for a, b in zip(self.lectures[n:], self.lectures[n + 1:])}, {5})
+        self.passer(35); n = len(self.lectures) - 4
         self.passer(300)  # puis toutes les 30 s, jusqu'à la réponse
         self.assertEqual(len(self.lectures) - n, 14)
         self.assertEqual({b - a for a, b in zip(self.lectures[n + 2:], self.lectures[n + 3:])}, {30})

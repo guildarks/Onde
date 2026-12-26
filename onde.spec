@@ -36,7 +36,8 @@ def licences():
         corps = "\n\n".join(Path(f.locate()).read_text("utf-8", "replace") for f in fichiers) or Path(f"licences/{d.name}.txt").read_text("utf-8")
         textes.append(f"{'=' * 78}\n{d.name} {d.version}\n{'=' * 78}\n{corps}")
     for titre, f in (("Python", Path(sys.base_prefix) / "LICENSE.txt"), ("WebView2 (Microsoft)", Path("licences/webview2.txt")),
-                     ("Polices Red Hat", Path("onde/web/polices/OFL.txt")), ("Corrections de casques", Path("onde/corrections/LICENCE.txt"))):
+                     ("Polices Red Hat", Path("onde/web/polices/OFL.txt")), ("Corrections de casques", Path("onde/corrections/LICENCE.txt")),
+                     ("Surround : mesures KU100", Path("surround/LICENCE-mesures.txt")), ("Surround : bibliothèque standard de Rust", Path("licences/rust.txt")), ("VB-CABLE (programme séparé, facultatif)", Path("licences/vbcable.txt"))):
         textes.append(f"{'=' * 78}\n{titre}\n{'=' * 78}\n{f.read_text('utf-8', 'replace')}")
     f = Path(workpath) / "licences.txt"
     f.write_text("\n\n".join(textes), "utf-8-sig")
@@ -45,7 +46,9 @@ def licences():
 
 a = Analysis(["lancer.pyw"], pathex=["."],
              datas=[("onde/web", "onde/web"), ("onde/onde.ico", "onde"), ("onde/micro-coupe.ico", "onde"), ("onde/batterie/casques.json", "onde/batterie"),
-                    ("onde/corrections", "onde/corrections"), ("onde/identite.json", "onde"), (licences(), "onde"), ("onde/secours/rendre-le-son.ps1", "onde/secours")],
+                    ("onde/corrections", "onde/corrections"), ("onde/identite.json", "onde"), (licences(), "onde"), ("onde/secours/rendre-le-son.ps1", "onde/secours")]
+                   + [(str(f), "onde") for f in Path("build/vbcable").glob("VBCABLE_Driver_Pack*.zip")],  # outils/telecharger_vbcable.py : le paquet officiel, tel quel
+             binaries=[(str(f), "onde") for f in [Path("build/surround/release/onde-surround.exe")] if f.is_file()],  # outils/fabriquer_surround.py ; sans lui, la zone est cachée
              hiddenimports=["comtypes.gen.UIAutomationClient"],
              excludes=["tkinter", "unittest", "pydoc", "test", "PyInstaller"])
 # Fournis par Windows 10 et 11 ; la machine de GitHub en a des copies que PyInstaller embarquerait.

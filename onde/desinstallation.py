@@ -5,18 +5,22 @@ Le son d'abord. Une étape qui échoue est dite à l'utilisateur, qui choisit de
 """
 import contextlib
 import ctypes
+import logging
 import os
 import shutil
 import time
 import winreg
 from pathlib import Path
 
-from . import assistant, coupure, demarrage, ecoute, fenetre, identite, programme_apo, reglages, secours
+from . import assistant, coupure, demarrage, ecoute, elevation, fenetre, identite, programme_apo, reglages, secours, surround, vbcable
 from . import installation_apo as apo
 from .batterie import headsetcontrol
 from .melangeur import Melangeur
 
+_journal = logging.getLogger(__name__)
 ARRETER, REESSAYER, CONTINUER = 3, 4, 5  # réponses de MessageBox
+REDEMARRER = 10  # désinstallé, mais un jeu peut rester muet, ou VB-CABLE et Equalizer APO attendent un redémarrage : le désinstalleur le propose
+_CLE_APO = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EqualizerAPO"
 
 
 def fermer(delai=25, evenement=fenetre.FERMER, instance="Onde-instance-unique"):
@@ -79,10 +83,38 @@ def signaler(etape, erreur):
     return _boite(f"Cette étape a échoué : {etape}.\n\n{erreur}\n\nAbandonner : rien d'autre n'est retiré. Ignorer : continuer sans elle.", 0x32)
 
 
-def desinstaller(lieux=None, silencieux=False, effacer=False, demander=demander, signaler=signaler, ouvrir=os.startfile, melangeur=Melangeur):
-    """effacer : « Tout supprimer » choisi ; sinon les réglages restent. silencieux : aucune question, Equalizer APO gardé, arrêt au premier échec."""
+def prevenir(texte):
+    _boite(texte, 0x40)
+
+
+def apo_inscrit():
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _CLE_APO, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY))
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def enlever_apo(lancer=elevation.lancer, inscrit=apo_inscrit, delai=180):
+    """Son désinstalleur officiel, sans ses pages : la dernière proposerait un redémarrage avant la fin de celle d'Onde. Sa config reste.
+
+    Il se copie ailleurs et rend la main tout de suite ; retirer son inscription dans Windows est ce qu'il fait en dernier (Setup.nsi)."""
+    exe = apo.selecteur().with_name("Uninstall.exe")
+    lancer(exe, ["/S"], delai)
+    fin = time.monotonic() + delai
+    while inscrit():
+        if time.monotonic() > fin:
+            raise OSError("Le désinstalleur d'Equalizer APO n'a pas fini.")
+        time.sleep(.5)
+
+
+def desinstaller(lieux=None, silencieux=False, effacer=False, retirer_cable=False, retirer_apo=False, demander=demander, signaler=signaler, prevenir=prevenir,
+                 cable=None, enlever_apo=enlever_apo, melangeur=Melangeur, oublier=None):
+    """effacer : « Tout supprimer » choisi ; sinon les réglages restent. retirer_cable, retirer_apo : cochés dans la page du désinstalleur.
+    silencieux : aucune question, VB-CABLE et Equalizer APO gardés, arrêt au premier échec."""
     l = lieux or Lieux()
-    oui = lambda texte, defaut: defaut if silencieux else demander(texte, defaut)
+    oublier = oublier or ((lambda dossier: []) if l.essai else surround.oublier_tout)
+    muets, attendent = [], False  # VB-CABLE ou Equalizer APO retiré : un seul redémarrage, à la fin
 
     def faire(nom, action):
         """Vrai : fait, ou ignoré par l'utilisateur."""
@@ -98,6 +130,9 @@ def desinstaller(lieux=None, silencieux=False, effacer=False, demander=demander,
     def fermer_onde():
         if not fermer(evenement=l.noms[0], instance=l.noms[1]):
             raise OSError("Onde ne se ferme pas. Quitte-le par son icône près de l'horloge.")
+
+    def jeux():
+        muets.extend(oublier(l.reglages))  # ni trace, ni veille, ni relance à l'ouverture de session
 
     def son():
         if not l.essai:
@@ -126,17 +161,18 @@ def desinstaller(lieux=None, silencieux=False, effacer=False, demander=demander,
         _oublier(*l.run)
         _oublier(*l.approuve)
         _oublier(*l.reprise)
+        if not l.essai:
+            demarrage.oublier_reprise()
         for d in (l.headsetcontrol, l.reglages / "maj"):
             if d.is_dir():
                 shutil.rmtree(d)
         if not l.essai:
             programme_apo.supprimer()
 
-    if not (faire("fermer Onde", fermer_onde) and faire("remettre un son neutre", son) and faire("rendre les volumes", volumes)
+    if not (faire("fermer Onde", fermer_onde) and faire("rendre leur sortie aux jeux du surround", jeux) and faire("remettre un son neutre", son) and faire("rendre les volumes", volumes)
             and faire("retirer le démarrage avec Windows et les programmes téléchargés", traces)):
         return 1
     installe = reglages.lire(l.reglages / "assistant.json") or {}
-    par_onde = installe.get("par_onde") is True
     if installe.pop("version", None):  # réinstallé plus tard, même dans cette version : l'assistant revérifiera
         with contextlib.suppress(OSError):
             reglages.ecrire(l.reglages / "assistant.json", installe)
@@ -150,9 +186,24 @@ def desinstaller(lieux=None, silencieux=False, effacer=False, demander=demander,
                 l.menu.rmdir()  # sinon un dossier « Onde » vide reste dans le menu Démarrer
         if not faire("supprimer les réglages", effacer_tout):
             return 1
-    if par_onde and oui("Onde avait installé Equalizer APO. Le retirer aussi ?\n\nSon propre désinstalleur s'ouvre. Il peut demander de redémarrer le PC.", False):
-        def retirer():
-            ouvrir(apo.selecteur().with_name("Uninstall.exe"))
-        if not faire("ouvrir le désinstalleur d'Equalizer APO", retirer):
-            return 1
-    return 0
+    # VB-CABLE d'abord, puis Equalizer APO. Un refus ou un échec n'arrête rien : le bilan du désinstalleur dit ce qui reste vraiment.
+    if retirer_cable and not silencieux and (cable or not l.essai):
+        def enlever_cable():
+            c = cable or vbcable.Cable(l.reglages)
+            if c.installe:
+                prevenir("La fenêtre de VB-Audio va s'ouvrir. Clique sur « Remove Driver », attends son message, puis ferme-la.\n\nNe redémarre pas encore : le "
+                         "redémarrage sera proposé une seule fois, à la fin.")
+            return c.retirer() == "retire"
+        attendent |= _tenter("VB-CABLE", enlever_cable, prevenir)
+    if retirer_apo and not silencieux and (not l.essai or enlever_apo is not globals()["enlever_apo"]):
+        attendent |= _tenter("Equalizer APO", lambda: enlever_apo() or True, prevenir)
+    return REDEMARRER if muets or attendent else 0
+
+
+def _tenter(nom, action, prevenir):
+    try:
+        return action()
+    except Exception as e:
+        _journal.exception("%s non retiré", nom)
+        prevenir(f"{nom} n'a pas été retiré.\n\n{e}\n\nLa désinstallation d'Onde continue.")
+        return False

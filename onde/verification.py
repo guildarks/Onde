@@ -61,6 +61,7 @@ def _controles(fenetre):
     yield "apo", du_pc(installation_apo.dossier_config)
     yield "reglages", str(reglages.DOSSIER)
     yield "demarrage", demarrage.commande()
+    yield "reprise", demarrage.controler_reprise()  # un échec ne bloque pas l'installation : RunOnce reste
 
 
 def verifier(rapport):

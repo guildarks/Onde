@@ -12,7 +12,8 @@ from pathlib import Path
 
 R = Path(__file__).parents[1]
 sys.path.insert(0, str(R))
-from onde import __version__, identite  # noqa: E402
+from onde import __version__, identite, vbcable  # noqa: E402
+from outils import fabriquer_surround, telecharger_vbcable  # noqa: E402
 
 
 def empaqueter(source, sortie, version=__version__, essai=False):
@@ -32,6 +33,8 @@ def lis_moi(setup, version):
 
 
 def fabriquer(sortie):
+    fabriquer_surround.fabriquer()
+    telecharger_vbcable.paquet()  # s'arrête si le fichier de VB-Audio a changé
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN", "--distpath", str(sortie),
                     "--workpath", str(R / "build"), str(R / "onde.spec")], check=True, cwd=R)
     controler(Path(sortie) / identite.NOM)

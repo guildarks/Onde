@@ -11,28 +11,36 @@ import winreg
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, activation, demarrage, elevation, identite, programme_apo, reglages, secours, son, sorties
+import comtypes
+
+from . import __version__, activation, demarrage, elevation, identite, programme_apo, reglages, secours, son, sorties, vbcable
 from . import installation_apo as apo
 from .config_apo import generer
 
 _journal = logging.getLogger(__name__)
-# Étape -> numéro montré, sur 4, ou 5 avec le micro (Discord). Equalizer APO déjà installé : la première ne compte pas.
+# Étape -> numéro montré, sur 4. Equalizer APO déjà installé au départ : la première ne compte pas, et le total est 3.
+# Discord fait partie de la dernière : le micro n'est choisi qu'en route, et le total annoncé ne doit jamais changer.
 PAS = {"nettoyer": 1, "apo": 1, "activer": 2, "manuel": 2, "config": 2, "redemarrer": 2, "ecoute": 3, "verifier": 3, "mode": 3, "desactiver": 3,
-       "difference": 4, "sans_effet": 4, "discord": 5, "guide": 5}
+       "difference": 4, "sans_effet": 4, "discord": 4, "guide": 4}
 SFX = "SFX/MFX"
+SFX_D_OFFICE = ("BlackShark V2 Pro",)  # casques où SFX/MFX est demandé du premier coup : le mode automatique y a déjà coupé le son
 COMPARER = ("difference", "sans_effet")
 ECOUTES = ("ecoute", "verifier", *COMPARER)  # étapes où la musique peut jouer
 
 
 class Assistant:
-    def __init__(self, fichier, systeme, publier=lambda etat: None):
+    def __init__(self, fichier, systeme, publier=lambda etat: None, cable=None):
+        self._cable = cable  # vbcable.Cable : la page montrée après le redémarrage qu'il demande
         self._fichier, self._s, self._publier = Path(fichier), systeme, publier
         self._verrou = threading.RLock()
         self._occupe, self._avance, self._message, self._controle = None, None, None, False
         self._a_montrer = False
+        self._ecarte = False  # « Utiliser Onde en attendant » le redémarrage
         lu = reglages.lire(self._fichier)
         systeme.essai.publier = lambda: self._publier(self.etat())  # la musique s'est arrêtée seule
         self._d = lu if isinstance(lu, dict) and lu.get("etape") in (*PAS, "accueil", "fin") else {"etape": "accueil"}
+        if isinstance(self._d.get("demandes"), list):  # la 0.48.2 pouvait y avoir mis le câble, puis conseiller de le cocher
+            self._d["demandes"] = [x for x in self._d["demandes"] if not sorties.du_cable(x.get("nom"), x.get("carte"))]
         if self._d["etape"] == "redemarrer" and abs(self._s.demarre_a() - self._d.get("demarre", 0)) > 60:
             self._aller("ecoute")  # le PC a bien redémarré depuis
         if self._d["etape"] == "nettoyer":
@@ -62,12 +70,19 @@ class Assistant:
             self._a_montrer |= premiere and self._d["etape"] == "accueil"
 
     def ouvert_au_lancement(self):
-        return self.en_attente() or self._a_montrer
+        return self.en_attente() or self._a_montrer or self._reprise() or self._attend_cable()
+
+    def _attend_cable(self):
+        """VB-CABLE installé, PC pas encore redémarré : l'assistant attend, il n'y a qu'un redémarrage à proposer."""
+        return bool(self._cable and not self._ecarte and self._cable.attend_redemarrage)
+
+    def _reprise(self):
+        return bool(self._cable and self._cable.reprise)
 
     def _tout_regle(self):
         try:
             s = self._s.sortie()
-            return self._s.apo_present() and self._s.branche() and bool(not s or s["apo"] or self._s.modes())
+            return self._s.apo_present() and self._s.branche() and not self._s.cables_actifs() and bool(not s or s["apo"] or self._s.modes())
         except (OSError, ValueError):
             _journal.exception("Assistant")
             return True  # dans le doute, ne pas déranger
@@ -83,14 +98,13 @@ class Assistant:
         etape = self._d["etape"]
         if etape not in PAS or self._d.get("test") or self._d.get("seul"):
             return None
-        sans_apo = 0 if etape in ("nettoyer", "apo") or self._d.get("installer") else 1
-        micro = PAS[etape] == 5 or any(x.get("famille") == "Capture" for x in self._d.get("demandes", []))
-        return [PAS[etape] - sans_apo, 4 + micro - sans_apo]
+        total = self._d.get("total") or (4 if etape in ("nettoyer", "apo") or self._d.get("installer") else 3)  # absent : commencé avant la 0.48.1
+        return [max(1, PAS[etape] - 4 + total), total]
 
     def etat(self):
         with self._verrou:
             e = {"etape": self._d["etape"], "occupe": self._occupe, "controle": self._controle, "avance": self._avance, "message": self._message,
-                 "attente": self.en_attente(), "montrer": self._a_montrer and self._d["etape"] == "accueil", "resultat": self._d.get("resultat"),
+                 "attente": self.en_attente(), "montrer": self._a_montrer and self._d["etape"] == "accueil", "reprise": self._reprise(), "attend_cable": self._attend_cable(), "resultat": self._d.get("resultat"),
                  "changements": self._d.get("changements", []), "pas": self._pas(),
                  "test": self._d.get("test", False), "seul": self._d.get("seul", False)}
         if e["occupe"]:
@@ -103,9 +117,10 @@ class Assistant:
 
     def _details(self, etape):
         if etape in ("accueil", "apo"):
-            return {"apo": self._s.apo_present(), "infos": programme_apo.infos()}
+            return {"apo": self._s.apo_present(), "infos": programme_apo.infos(), "cables": self._s.cables_actifs()}
         if etape in ("activer", "manuel"):
-            return {"appareils": self._s.appareils(), "demandes": self._d.get("demandes", [])}
+            a = self._s.appareils()
+            return {"appareils": a, "demandes": self._d.get("demandes", []), "cables": self._s.cables_actifs(), **(dict(zip(("sorties", "micros"), self._choix(a))) if etape == "activer" else {"sorties": [], "micros": []})}
         if etape == "config":
             return {"lignes": self._s.lignes()}
         if etape in ("ecoute", "verifier", "mode", "desactiver", "difference", "sans_effet"):
@@ -141,10 +156,10 @@ class Assistant:
         with self._verrou:
             if self._occupe:
                 return
-            avant = self._d.get("modes") or {}
+            avant = {g: m for g, m in (self._d.get("modes") or {}).items() if m.get("carte") != sorties.CARTE_CABLE}  # noté par la 0.48
             try:
                 lus = self._s.modes()
-                if lus == avant or self._s.selecteur_ouvert():  # DeviceSelector essaie plusieurs modes : attendre sa fin
+                if lus == self._d.get("modes", {}) or self._s.selecteur_ouvert():  # DeviceSelector essaie plusieurs modes : attendre sa fin
                     return
                 changements = activation.changements(avant, lus)
                 if not changements:
@@ -164,7 +179,7 @@ class Assistant:
         """Réponse de la page. Une réponse qui ne correspond pas à l'étape affichée est ignorée."""
         with self._verrou:
             f = getattr(self, f"_{self._d['etape']}_{action}", None) or getattr(self, f"_tout_{action}", None)
-            if self._occupe or not isinstance(action, str) or f is None:
+            if self._occupe or not isinstance(action, str) or f is None or self._attend_cable() != action.startswith("cable_"):
                 return self.etat()
             self._message = None
             f(valeur)
@@ -224,6 +239,19 @@ class Assistant:
         self._d = {k: v for k, v in self._d.items() if k in ("par_onde", "modes")}
         self._aller("accueil")
 
+    def _tout_reprise(self, _):
+        """« Continuer », après le redémarrage de VB-CABLE : l'assistant reprend là où il en était."""
+        if self._cable:
+            self._cable.vu("reprise")
+
+    def _tout_cable_redemarrer(self, _):
+        self._redemarrer_redemarrer(_)
+
+    def _tout_cable_apres(self, _):
+        """« Utiliser Onde en attendant » : jamais si son installation n'est pas finie."""
+        if not self.en_attente() and not self._a_montrer:
+            self._ecarte = True
+
     def _tout_arreter(self, _):
         """Seulement un test demandé depuis Paramètres ou l'Aide, jamais l'installation."""
         if self._d.get("test"):
@@ -231,6 +259,7 @@ class Assistant:
 
     # accueil et Equalizer APO
     def _accueil_commencer(self, _=None):
+        self._d.setdefault("total", 4 if self._s.a_effacer() or not self._s.apo_present() else 3)
         if not self._attendre_effacement():
             self._aller("activer" if self._s.apo_present() else "apo")
 
@@ -282,15 +311,44 @@ class Assistant:
     def _activer_retour(self, _):
         self._aller("accueil")
 
-    def _activer_activer(self, micro):
-        a, installer = self._s.appareils(), self._d.get("installer", False) and not self._s.apo_present()
+    def _choix(self, a):
+        """(sorties, micros) au choix, jamais le câble. « proposee » : voir sorties.reconnaitre."""
+        listes, defauts = (self._s.sorties(), self._s.micros()), [(a[f] or {}).get("guid", "").lower() for f in ("Render", "Capture")]
+        proposes = sorties.reconnaitre(*listes, *defauts, seul=False)
+        return [[{**x, "defaut": x["guid"] == d, "proposee": x is p or not p and x["guid"] == d} for x in liste] for liste, d, p in zip(listes, defauts, proposes)]
+
+    def _choisir(self, micro, guid):
+        """L'appareil choisi dans la page devient celui de Windows, appels compris : la musique, « Tu entends ? » et l'égaliseur le suivent. Faux en cas d'échec."""
+        famille, appels = ("Capture", "micro_appels") if micro else ("Render", "appels")
+        bon = lambda: (self._s.appareils()[famille] or {}).get("guid", "").lower() == guid and appels not in self._s.egares()
+        if not guid or guid not in {s["guid"] for s in (self._s.micros() if micro else self._s.sorties())} or bon():
+            return True
+        try:
+            (self._s.choisir_micro if micro else self._s.choisir_sortie)(guid)
+            if bon():
+                return True
+        except (OSError, comtypes.COMError):
+            _journal.exception("Appareil non choisi")
+        self._message = f"Windows n'a pas changé {'le micro' if micro else 'la sortie'}. Choisis ton {'micro' if micro else 'casque'} dans Paramètres, Système, Son, puis réessaie."
+        return False
+
+    def _activer_activer(self, valeur):
+        """valeur : {"micro", "sortie", "choix_micro"}, ou seulement le micro. micro : égaliseur dessus ; les deux autres, des guid."""
+        v = valeur if isinstance(valeur, dict) else {"micro": valeur}
+        micro = v.get("micro")
+        installer = self._d.get("installer", False) and not self._s.apo_present()
+        if not (self._choisir(False, v.get("sortie")) and self._choisir(True, v.get("choix_micro"))):
+            return
+        a = self._s.appareils()
         if not a["Render"]:
             self._message = "Aucune sortie audio détectée. Branche ton casque, puis réessaie."
             return
         if installer and self._attendre_effacement("activer"):
             return
         voulus = [x for x in (a["Render"], a["Capture"] if micro is True else None) if x]
-        demandes = [{**x, "actif": True, "mode": None} for x in voulus if not x["apo"]]
+        demandes = [{**x, "actif": True, "mode": SFX if x["famille"] == "Render" and any(c in x["carte"] for c in SFX_D_OFFICE) else None} for x in voulus if not x["apo"]]
+        if not installer:  # activé sur le câble par la 0.48, qui l'avait pris pour le micro
+            demandes += [{**x, "actif": False, "mode": None} for x in self._s.cables_actifs()]
         self._d["demandes"] = voulus
         if not demandes and not installer:
             self._vers_config()  # déjà actif : rien à changer, et surtout pas son mode
@@ -346,7 +404,9 @@ class Assistant:
     def _vers_config(self, **suite):
         """Fichier d'usine d'un Equalizer APO installé par Onde : mis en pause sans question. Une vraie config personnelle : question."""
         self._aller("config", **suite)  # d'abord : en cas d'échec, la question reste
-        if self._d.get("par_onde") and self._s.config_d_usine():
+        if self._s.branche() and not self._s.lignes():
+            self._brancher(False)  # déjà branché, et rien d'autre dans config.txt : rien à demander
+        elif self._d.get("par_onde") and self._s.config_d_usine():
             self._d["pause_auto"] = True
             self._brancher(True)
 
@@ -470,7 +530,7 @@ def _elever(arguments):
 
 class Systeme:
     """Le vrai Windows. dossier : réglages d'Onde. demander_fichier : boîte de choix d'un .exe."""
-    REPRISE = ("Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "Onde-reprise")
+    REPRISE = demarrage.UNE_FOIS
 
     def __init__(self, dossier=reglages.DOSSIER, demander_fichier=lambda: None, elever=_elever, volume=lambda: None, menu=None):
         self._dossier, self._demander, self._elever, self._volume = Path(dossier), demander_fichier, elever, volume
@@ -502,8 +562,35 @@ class Systeme:
     def appareils(self):
         return sorties.appareils_par_defaut()
 
+    def cables_actifs(self):
+        return sorties.cables_actifs()
+
+    def sorties(self):
+        return sorties.sorties_actives()
+
+    def micros(self):
+        return sorties.micros_actifs()
+
+    def egares(self):
+        """Rôles sur le câble, ou appels restés sur l'écran."""
+        return set(sorties.a_remettre(sorties.lire_sortie(), sorties.lire_micro()))
+
+    def choisir_sortie(self, guid):
+        """Sortie de Windows, et aussi celle des appels si c'était la même, le câble ou l'écran."""
+        comtypes.CoInitialize()
+        appels = (sorties.lire_sortie() or {}).get("communication")
+        for role in ("sortie", *(["appels"] if not appels or appels["meme"] or appels["cable"] or appels["ecran"] else [])):
+            vbcable.Systeme().choisir(role, "{0.0.0.00000000}." + guid)
+
+    def choisir_micro(self, guid):
+        """Micro de Windows, et aussi celui des appels si c'était le même ou le câble."""
+        comtypes.CoInitialize()
+        appels = (sorties.lire_micro() or {}).get("appels")  # None : le même
+        for role in ("micro", *(["micro_appels"] if not appels or appels["cable"] else [])):
+            vbcable.Systeme().choisir(role, "{0.0.1.00000000}." + guid)
+
     def modes(self):
-        return sorties.modes()
+        return {g: m for g, m in sorties.modes().items() if m["carte"] != sorties.CARTE_CABLE}
 
     def selecteur_ouvert(self):
         import psutil
@@ -532,7 +619,8 @@ class Systeme:
             return False
 
     def ouvrir_selecteur(self):
-        os.startfile(apo.selecteur())
+        exe = apo.selecteur()
+        os.startfile(exe, cwd=str(exe.parent))  # ouvert d'ailleurs, il ne trouve pas ses fichiers : « no Qt platform plugin »
 
     def sauver(self, appareils):
         """Avant tout changement. La première sauvegarde est la bonne : elle date d'avant Onde. Une autre si un appareil n'y est pas."""
@@ -571,7 +659,7 @@ class Systeme:
         f = self._dossier / "activation.json"
         r = f.with_suffix(".resultat")
         r.unlink(missing_ok=True)
-        reglages.ecrire(f, {"appareils": demandes, "installeur": str(programme_apo.FICHIER) if installer else None})
+        reglages.ecrire(f, {"appareils": demandes, "installeur": str(programme_apo.FICHIER) if installer else None, "sid": demarrage.mon_sid()})
         try:
             self._elever(["--activer", str(f)])
             lu = reglages.lire(r)
@@ -604,8 +692,7 @@ class Systeme:
 
     def reprendre_apres_redemarrage(self):
         """RunOnce : Onde s'ouvre une seule fois, même si « Lancer avec Windows » est coupé."""
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.REPRISE[0]) as c:
-            winreg.SetValueEx(c, self.REPRISE[1], 0, winreg.REG_SZ, demarrage.commande().removesuffix(" --cache"))
+        demarrage.une_fois(self.REPRISE)
 
     def redemarrer(self):
         # Sans /f : une appli qui a un document non enregistré peut encore l'empêcher.

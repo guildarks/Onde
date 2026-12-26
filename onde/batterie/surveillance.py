@@ -16,6 +16,7 @@ from . import casques, headsetcontrol, razer
 VEILLE = 5  # s entre deux vérifications du casque branché (rien ne lui est envoyé)
 PERIODE = 180  # s entre deux lectures
 CONFIRMATION = 30  # s avant la lecture qui confirme
+DEBUT, RAPPROCHE = 60, 5  # s : au lancement et au branchement, un casque muet est relu plus souvent, sa liaison peut encore se faire
 ALLUMAGE = 10  # s d'attente après le branchement d'un casque
 REMONTEE = 5  # points repris depuis le niveau le plus bas : rechargé sans qu'on l'ait vu
 ECART = 3  # s au moins entre deux lectures demandées par un geste ou une annonce
@@ -129,9 +130,10 @@ class Surveillance:
         self._charge_dite = None  # charge annoncée pendant une lecture : plus récente qu'elle
         self._annoncee = None  # dernière charge annoncée par ce casque
         self._relire = False  # une annonce, depuis le départ de la dernière lecture, en demande une autre
+        self._change_a = 0  # casque trouvé, ou retrouvé
         self._pret_a = 0  # fin de l'attente après le branchement
         self._prochaine, self._lue_a, self._tour_a, self._premier = 0, None, None, True
-        self._n = 0
+        self._n, self._note = 0, None  # état noté dans le journal
         self._charger()
 
     def _charger(self):
@@ -489,7 +491,7 @@ class Surveillance:
         self._pret, self._signe, self._muet = True, False, False
         self._etat = self._depart(casque)
         self._stable, self._prochaine, self._lue_a, self._echecs = False, prochaine, None, 0
-        self._pret_a, self._annoncee, self._relire = prochaine, None, False
+        self._pret_a, self._annoncee, self._relire, self._change_a = prochaine, None, False, prochaine
         self._alertes = Alertes(self._reglage["seuils"], casque and self._memoires.get(casque.cle))
         self._publier()
 
@@ -506,7 +508,7 @@ class Surveillance:
                 return None
             # Jusqu'à la réponse. Le programme séparé, plus lourd, garde un seul essai rapproché.
             if self._casque.programme is None or self._etat != "echec":
-                self._prochaine = t + CONFIRMATION
+                self._prochaine = t + (RAPPROCHE if self._casque.programme is None and t - self._change_a < DEBUT else CONFIRMATION)
             self._etat, self._heure, self._stable, self._lue_a = "echec", None, False, t
             self._publier()
             return None
@@ -581,6 +583,9 @@ class Surveillance:
 
     def _publier(self):
         self._n += 1
+        if self._etat != self._note:
+            self._note = self._etat
+            _journal.info("Batterie : %s", self._etat)
         e = self._decrire()
         self._facteur.poster(e)
         self._afficher(phrase(e))

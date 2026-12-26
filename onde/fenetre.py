@@ -11,7 +11,7 @@ from pathlib import Path
 
 import webview
 
-from . import carte, demarrage, reglages, sessions
+from . import carte, demarrage, journal, reglages, sessions
 from .api import Api
 from .assistant import Assistant, Systeme
 from .applis import Veilleur
@@ -23,11 +23,13 @@ from .macros import Macros
 from .maj import MisesAJour, plein_ecran
 from .melangeur import Melangeur
 from .micro import Micro
-from . import sorties
+from . import sorties, vbcable
 from .spectre import Spectre
+from .surround import Surround
 from .taille import GRANDE, PETITE, Taille, au_lancement
 from .zone import ICONE, Zone
 
+_journal = logging.getLogger(__name__)
 PAGE = Path(__file__).parent / "web" / "index.html"
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -84,15 +86,24 @@ def demander_ouverture(nom=_OUVRIR):
         _kernel32.CloseHandle(evenement)
 
 
-def accueillir(assistant, dossier):
-    """Avant la fenêtre : sa taille dépend de la réponse."""
-    f = threading.Thread(target=assistant.accueillir, args=(not (dossier / "reglages.json").exists(),), name="accueil")  # à part : COM
+def accueillir(assistant, dossier, cable):
+    """Avant la fenêtre : sa taille dépend de la réponse. Le câble d'abord : l'assistant regarde ensuite la sortie et le micro de Windows.
+
+    Après le redémarrage, la fenêtre n'attend pas : le service audio démarre à peine, et le fil du surround fait ce passage lui-même."""
+    def fil():
+        try:
+            if not cable.reprise:
+                cable.au_lancement()
+        except Exception:
+            logging.getLogger(__name__).exception("Suivi de VB-CABLE")
+        assistant.accueillir(not (dossier / "reglages.json").exists())
+    f = threading.Thread(target=fil, name="accueil")  # à part : COM
     f.start()
     f.join()
 
 
 def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=None,
-          options_api=None, options_batterie=None, creer_zone=Zone, systeme_assistant=None, options_maj=None, options_coupure=None, options_macros=None, **options):
+          options_api=None, options_batterie=None, creer_zone=Zone, systeme_assistant=None, options_maj=None, options_coupure=None, options_macros=None, options_surround=None, **options):
     spectre = Spectre(lambda barres: fenetre.run_js(f"recevoirSpectre({barres})"))
     micro = Micro(lambda etat: fenetre.run_js(f"recevoirMicro({json.dumps(etat)})"),
                   spectre=lambda barres: fenetre.run_js(f"recevoirSpectreMicro({barres})"),
@@ -105,7 +116,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
 
     def annoncer(titre, texte):
         r = batterie.etat()  # même place que les alertes de batterie ; elle s'efface seule, et vite
-        carte.message(titre, texte, "", ouvrir_fenetre, r["position"], r["ecran"], min(r["duree"] or 5, 5))
+        carte.message(titre, texte, "", lambda: ouvrir_fenetre(), r["position"], r["ecran"], min(r["duree"] or 5, 5))
     coupure = Coupure((essai or reglages.DOSSIER) / "coupure.json", lambda etat: creee.wait() and fenetre.run_js(f"recevoirCoupure({json.dumps(etat)})"),
                       annoncer, zone.micro, **(options_coupure or {}))
 
@@ -114,6 +125,10 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     def annoncer_macro(texte):
         r = batterie.etat()
         carte.message(texte, "", "", None, r["position"], r["ecran"], 2.5)
+
+    cable = (options_surround or {}).pop("cable", None) or vbcable.Cable(essai or reglages.DOSSIER)
+    surround = Surround((essai or reglages.DOSSIER) / "surround.json", lambda etat: creee.wait() and fenetre.run_js(f"recevoirSurround({json.dumps(etat)})"),
+                        annoncer, cable=cable, **(options_surround or {}))
 
     fermeture = Fermeture((essai or reglages.DOSSIER) / "fenetre.json", lambda: zone.posee,
                           lambda: visible() and fenetre.evaluate_js("recevoirFermeture()"), lambda: cacher(), lambda: quitter())
@@ -126,13 +141,13 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     batterie.demarrer()  # avant la fenêtre : le casque répond pendant qu'elle s'ouvre
     dossier = essai or reglages.DOSSIER
     assistant = Assistant(dossier / "assistant.json", systeme_assistant or Systeme(dossier, lambda: demander_fichier(), volume=lambda: melangeur.etat()["general"]),
-                          lambda etat: fenetre.run_js(f"recevoirAssistant({json.dumps(etat)})"))
-    accueillir(assistant, dossier)
+                          lambda etat: fenetre.run_js(f"recevoirAssistant({json.dumps(etat)})"), cable)
+    accueillir(assistant, dossier, cable)
     maj = MisesAJour(dossier / "maj.json", lambda etat: fenetre.run_js(f"recevoirMaj({json.dumps(etat)})"),
                      **{"en_jeu": lambda: plein_ecran() or any(a["canal"] == "jeu" for a in melangeur.etat()["applis"]), **(options_maj or {})})
-    liens = {"assistant": assistant, "taille": lambda p: taille.regler(p), "maj": maj, "coupure": coupure, "macros": macros, "annoncer_macro": annoncer_macro, "batterie": batterie, "regler_spectre": spectre.regler, "dire_courbe": spectre.egaliseur, "melangeur": melangeur, "micro": micro, "visible": lambda: visible(),
+    liens = {"assistant": assistant, "taille": lambda p: taille.regler(p), "maj": maj, "coupure": coupure, "surround": surround, "macros": macros, "annoncer_macro": annoncer_macro, "batterie": batterie, "regler_spectre": spectre.regler, "dire_courbe": spectre.egaliseur, "melangeur": melangeur, "micro": micro, "visible": lambda: visible(),
              "fermeture": fermeture, "menu": lambda m: setattr(zone, "menu", m),
-             "prevenir": lambda *textes: prevenir(*textes),
+             "prevenir": lambda *textes: prevenir(*textes), "demander_dossier": lambda: demander_dossier(),
              "veilleur": veilleur, "demander_fichier": lambda: demander_fichier(), **(options_api or {})}
     if essai:
         api = Api(essai / "reglages.json", trouver_apo=lambda: essai, **liens)
@@ -151,6 +166,10 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     def demander_fichier():
         choix = fenetre.create_file_dialog(webview.FileDialog.OPEN, file_types=("Programmes (*.exe)",))
         return choix[0] if choix else None
+
+    def demander_dossier():
+        choix = fenetre.create_file_dialog(webview.FileDialog.FOLDER)
+        return (choix if isinstance(choix, str) else choix[0]) if choix else None
 
     def visible():
         h = fenetre.native.Handle.ToInt32()
@@ -196,6 +215,10 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
                 api._neutraliser()
             else:
                 api._rendre_casque()
+            if restent := surround.arreter():  # jeux que Windows envoie encore dans le câble : la veille s'en occupe
+                r = batterie.etat()
+                carte.message(f"Surround encore actif pour {', '.join(restent)}", "Pour que ce jeu garde son son. Son icône est près de l'horloge.", "", None, r["position"], r["ecran"], 4)
+                time.sleep(4)  # la carte disparaît avec Onde
         except Exception:
             logging.getLogger(__name__).exception("Fermeture d'Onde")
         finally:
@@ -209,6 +232,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
             api._neutraliser(doucement=False)
         else:
             api._rendre_casque()
+        surround.arreter(vite=True)
         for x in (spectre, melangeur, micro, veilleur, batterie, maj, zone):
             x.arreter()
 
@@ -224,6 +248,8 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     fenetre.events.minimized += suivre
     fenetre.events.restored += suivre
     fenetre.events.maximized += suivre  # réduite puis rouverte en plein écran
+    fenetre.events.shown += lambda: _journal.info("Fenêtre créée")
+    fenetre.events.loaded += lambda: _journal.info("Page affichée")
     fenetre.events.shown += suivre_croix
     fenetre.events.shown += zone.demarrer
     fenetre.events.shown += suivre  # lancée cachée avec Windows : micro et spectre restent arrêtés
@@ -232,6 +258,7 @@ def creer(essai=None, lire_sessions=sessions.lire, options_micro=None, systeme=N
     fenetre.se_ferme = lambda: fermeture.vraiment
     melangeur.demarrer()
     coupure.demarrer()
+    surround.demarrer()
     return fenetre
 
 
@@ -269,6 +296,7 @@ def ouvrir(essai=None, cachee=False, devant=False):
             return
         time.sleep(0.1)  # l'autre Onde se ferme
     if not essai:
+        journal.ouvrir()
         preparer_secours()
     fenetre = creer(essai, hidden=cachee)
     if devant:

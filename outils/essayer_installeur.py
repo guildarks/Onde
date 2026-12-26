@@ -1,7 +1,7 @@
 """Essaie l'installeur d'essai dans un dossier temporaire : .venv\\Scripts\\python outils/essayer_installeur.py DOSSIER CHAINE
 
 DOSSIER contient les installeurs d'essai a/ (ancienne version), b/ (nouvelle) et casse/ (nouvelle, abîmée).
-CHAINE : bascule, coupure ou complet. Ni registre de Windows, ni vraie config, ni vrais réglages : contrôlé à la fin.
+CHAINE : bascule, coupure, complet ou cable (case VB-CABLE, avec un faux installeur ; b/ suffit). Ni registre de Windows, ni vraie config, ni vrais réglages : contrôlé à la fin.
 """
 import contextlib
 import hashlib
@@ -80,8 +80,8 @@ def fermer_erreurs(pid):
 
 class Essai:
     def __init__(self, paquets, racine):
-        self.p, self.app, self.log = {x: next((Path(paquets) / x).glob("Onde-Setup-*-essai.exe")) for x in ("a", "b", "casse")}, racine / "Onde d'essai é", racine / "journal.txt"
-        self.va, self.vb = (self.p[x].name.split("-")[2] for x in "ab")
+        self.p, self.app, self.log = {x: next((Path(paquets) / x).glob("Onde-Setup-*-essai.exe")) for x in ("a", "b", "casse") if list((Path(paquets) / x).glob("Onde-Setup-*-essai.exe"))}, racine / "Onde d'essai é", racine / "journal.txt"
+        self.va, self.vb = (self.p[x].name.split("-")[2] if x in self.p else None for x in "ab")
         for d in ("config", "Onde"):
             (self.app / d).mkdir(parents=True)
         (self.app / "config" / "config.txt").write_bytes(CONFIG)
@@ -218,6 +218,35 @@ def complet(e):
     verifier("« Tout supprimer » : plus de réglages", e.desinstaller("/REGLAGES=supprimer") == 0 and not (e.app / "Onde").exists() and not list(e.app.glob("*.exe")))
 
 
+def cable(e):
+    """La case de VB-CABLE. Le faux installeur note son passage, puis rend le code qu'Onde rendrait."""
+    from concurrent.futures import ThreadPoolExecutor
+    cas = {"case décochée": ([], 10, 0, 0), "case cochée, installé : redémarrage proposé": (["/TASKS=vbcable"], 10, 1, 77), "case cochée, déjà installé": (["/TASKS=vbcable", "/CABLE=1"], 10, 0, 0),
+           "case cochée, ancien câble pas fini de retirer": (["/TASKS=vbcable", "/CABLE=moitie"], 10, 0, 0), "case cochée, redémarrage à faire avant": (["/TASKS=vbcable"], 4, 1, 0),
+           "case cochée, accord refusé": (["/TASKS=vbcable"], 2, 1, 0), "case cochée, installeur en échec": (["/TASKS=vbcable"], 3, 1, 0), "case cochée, programme introuvable": (["/TASKS=vbcable"], None, 0, 0)}
+
+    def jouer(i, options, code):
+        racine = e.app.parent / f"cas{i}"
+        racine.mkdir()
+        x, faux = Essai(sys.argv[1], racine), racine / "faux.cmd"
+        if code is not None:
+            faux.write_text(f'@echo passe>>"%~dp0passages.txt"\r\n@exit {code}\r\n', "ascii")
+        onde = racine / "onde.cmd"  # à la place d'Onde
+        onde.write_text('@echo ouvert>"%~dp0ouvert.txt"\r\n@exit 0\r\n', "ascii")
+        fin = x.installer("b", *options, f"/VBCABLE={faux}", "/RESTARTEXITCODE=77", f"/OUVRIR={onde}")
+        debut = time.monotonic()
+        while time.monotonic() - debut < 3 and not (racine / "ouvert.txt").exists():
+            time.sleep(.1)
+        verifier(f"{'Onde ne s ouvre pas avant le redémarrage' if fin == 77 else 'Onde s ouvre'} (cas {i})", (racine / "ouvert.txt").exists() == (fin != 77))
+        passages = racine / "passages.txt"
+        return fin, len(passages.read_text().splitlines()) if passages.exists() else 0, x.etat() == (x.vb, [f"v{x.vb}"], False)
+    with ThreadPoolExecutor(3) as p:
+        r = {n: p.submit(jouer, i, o, c) for i, (n, (o, c, _, _)) in enumerate(cas.items())}
+        for n, (_, _, passages, fin) in cas.items():
+            lu = r[n].result()
+            verifier(f"{n} {lu}", lu == (fin, passages, True))
+
+
 if __name__ == "__main__":
     import http.server
 
@@ -227,5 +256,5 @@ if __name__ == "__main__":
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     debut = vrai_pc()
     racine = Path(tempfile.mkdtemp(prefix="essai-", dir=sys.argv[1]))
-    {"bascule": bascule, "coupure": coupure, "complet": complet}[sys.argv[2]](Essai(sys.argv[1], racine))
+    {"bascule": bascule, "coupure": coupure, "complet": complet, "cable": cable}[sys.argv[2]](Essai(sys.argv[1], racine))
     verifier("registre de Windows et config réelle identiques", vrai_pc() == debut)

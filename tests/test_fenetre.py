@@ -4,6 +4,7 @@ import threading
 import time
 import unittest
 import uuid
+from pathlib import Path
 
 from onde.fenetre import PAGE, attendre_ouverture, demander_ouverture, reserver_instance
 
@@ -31,6 +32,23 @@ class InstanceUnique(unittest.TestCase):
         fini.set()
         time.sleep(0.5)
         self.assertFalse(demander_ouverture(nom))
+
+
+class AccueilTest(unittest.TestCase):
+    def test_le_cable_d_abord_et_sa_panne_n_empeche_rien(self):
+        import tempfile
+        from onde.fenetre import accueillir
+        faits = []
+        class A:
+            def accueillir(self, premiere): faits.append(premiere)
+        class C:
+            reprise = False
+            def au_lancement(self): faits.append("cable"); raise OSError
+        with tempfile.TemporaryDirectory() as d, self.assertLogs("onde.fenetre", "ERROR"): accueillir(A(), Path(d), C())
+        self.assertEqual(faits, ["cable", True])
+        C.reprise = True; faits.clear()
+        with tempfile.TemporaryDirectory() as d: accueillir(A(), Path(d), C())
+        self.assertEqual(faits, [True])  # après le redémarrage, la fenêtre n'attend pas les appareils : le fil du surround s'en charge
 
 
 class PageTest(unittest.TestCase):

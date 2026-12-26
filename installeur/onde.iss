@@ -77,9 +77,13 @@ ExitSetupTitle=Quitter l'installation
 ExitSetupMessage=L'installation n'est pas finie. Si tu quittes maintenant, elle ne sera pas faite.%n%nQuitter ?
 ConfirmUninstall=Désinstaller %1 maintenant ?%n%nRien n'a encore été changé.
 UninstalledAll=%1 n'est plus installé sur ce PC.
+UninstalledAndNeedsRestart=%1 n'est plus installé.%n%nIl reste à redémarrer le PC pour finir. Jusque-là, un jeu ou un appareil audio peut se tromper de sortie, et il ne faut pas réinstaller VB-CABLE.%n%nRedémarrer maintenant ?
+FinishedRestartLabel=VB-CABLE demande de redémarrer le PC. {#NOM} s'ouvrira ensuite tout seul pour continuer.%n%nSi tu préfères plus tard, utilise bien « Redémarrer » : « Arrêter » ne suffit pas toujours.%n%nRedémarrer maintenant ?
 
 [Tasks]
 Name: "bureau"; Description: "Créer un raccourci sur le Bureau"; Flags: unchecked
+; Jamais coché d'avance, même si une installation d'avant l'avait demandé (CurPageChanged). Déjà installé : pas montré.
+Name: "vbcable"; Description: "Installer VB-CABLE pour le surround 7.1"; GroupDescription: "Facultatif, en essai. VB-CABLE est un pilote audio de VB-Audio (www.vb-cable.com). C'est un donationware : chaque don est bienvenu. Son installeur s'ouvrira et il faudra redémarrer le PC."; Flags: unchecked; Check: not CablePresent and not CableMoitie
 
 [InstallDelete]
 ; Reste d'une installation coupée en route. La version en service n'est jamais celle-ci (voir PrepareToInstall).
@@ -112,6 +116,7 @@ Type: filesandordirs; Name: "{app}\v{#VERSION}"
 var
   Bascule: Boolean;
   Avant: String; // version remplacée, ou vide
+  CableInstalle: Boolean; // VB-CABLE vient d'être installé : redémarrage à proposer
 
 function AllowSetForegroundWindow(Programme: DWORD): BOOL;
   external 'AllowSetForegroundWindow@user32.dll stdcall';
@@ -164,16 +169,109 @@ begin
     Result := GetIniString('Onde', 'Version', '', ExpandConstant('{app}\installation.ini'));
 end;
 
+// Dans les Applications installées de Windows, sous le nom que lui donne VB-Audio.
+function CablePresent: Boolean;
+begin
+#ifdef ESSAI
+  Result := ExpandConstant('{param:CABLE|0}') = '1';
+#else
+  Result := RegKeyExists(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\VB:VBCABLE {87459874-1236-4469}')
+    or RegKeyExists(HKLM32, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\VB:VBCABLE {87459874-1236-4469}');
+#endif
+end;
+
+// Désinstallé, mais Windows montre encore ses appareils : il attend un redémarrage pour finir.
+function CableMoitie: Boolean;
+#ifdef ESSAI
+begin
+  Result := ExpandConstant('{param:CABLE|0}') = 'moitie';
+#else
+var
+  Noms: TArrayOfString;
+  F, I: Integer;
+  Cle, Carte: String;
+  Etat: Cardinal;
+begin
+  Result := False;
+  if CablePresent then Exit;
+  for F := 0 to 1 do begin
+    Cle := 'SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\';
+    if F = 0 then Cle := Cle + 'Render' else Cle := Cle + 'Capture';
+    if RegGetSubkeyNames(HKLM64, Cle, Noms) then
+      for I := 0 to GetArrayLength(Noms) - 1 do
+        if RegQueryDWordValue(HKLM64, Cle + '\' + Noms[I], 'DeviceState', Etat) and (Etat = 1)
+          and RegQueryStringValue(HKLM64, Cle + '\' + Noms[I] + '\Properties', '{b3f8fa53-0004-438e-9003-51a46e139bfc},6', Carte)
+          and (Carte = 'VB-Audio Virtual Cable') then
+          Result := True;
+  end;
+#endif
+end;
+
+// Une mise à jour sans questions continue : elle n'installe jamais VB-CABLE.
+function InitializeSetup: Boolean;
+begin
+  Result := not CableMoitie or (SuppressibleMsgBox('VB-CABLE est désinstallé, mais Windows attend un redémarrage pour finir.' + #13#10#13#10
+    + 'Redémarre le PC, puis relance cet installeur. Tu pourras alors réinstaller VB-CABLE.' + #13#10#13#10
+    + 'Installer {#NOM} quand même, sans VB-CABLE ?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDYES) = IDYES);
+end;
+
+var
+  TachesVues: Boolean; // le choix d'une installation précédente n'est pas repris pour VB-CABLE
+  CableVu: Boolean;
+
+// L'installeur de VB-Audio s'ouvre, lancé par Onde avec les droits de l'utilisateur : Windows demande alors son accord. Un refus ou un échec
+// ne change rien pour Onde. Jamais pendant une mise à jour sans questions.
+procedure InstallerCable;
+var
+  Programme, Options: String;
+  Code: Integer;
+begin
+  if not WizardIsTaskSelected('vbcable') or CablePresent or CableMoitie then Exit;
+  Programme := ExpandConstant('{app}\Onde.exe');
+  Options := '--vbcable';
+#ifdef ESSAI
+  Programme := ExpandConstant('{param:VBCABLE}');
+  Options := '';
+  if Programme = '' then Exit;
+#else
+  if WizardSilent then Exit;
+#endif
+  WizardForm.StatusLabel.Caption := 'VB-CABLE : clique sur « Install Driver » dans la fenêtre de VB-Audio.';
+  if not ExecAsOriginalUser(Programme, Options, '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then Code := -1;
+  Log('VB-CABLE : ' + IntToStr(Code));
+  CableInstalle := Code = 10;
+  if Code = 4 then
+    SuppressibleMsgBox('VB-CABLE n''a pas été installé : Windows n''a pas fini de retirer l''ancien. Redémarre le PC, puis installe-le dans la page Casque.', mbInformation, MB_OK, IDOK)
+  else if (Code <> 10) and (Code <> 0) then
+    SuppressibleMsgBox('VB-CABLE n''a pas été installé. {#NOM} marche normalement, sans le surround 7.1.' + #13#10#13#10 + 'Tu pourras réessayer dans la page Casque.', mbInformation, MB_OK, IDOK);
+end;
+
+// Inno Setup le demande une fois les fichiers en place, juste avant ssPostInstall : après, le redémarrage ne serait plus proposé.
+function NeedRestart: Boolean;
+begin
+  if Bascule and not CableVu then begin
+    CableVu := True;
+    InstallerCable;
+  end;
+  Result := CableInstalle;
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpSelectTasks then
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+  if (CurPageID = wpSelectTasks) and not TachesVues then begin
+    TachesVues := True;
+    if not WizardSilent then WizardSelectTasks('!vbcable');
+  end;
+  if (CurPageID = wpFinished) and CableInstalle then WizardForm.NoRadio.Checked := True; // jamais forcé
   WizardForm.FilenameLabel.Visible := False; // chemins des fichiers copiés : la barre suffit
   if (CurPageID = wpSelectTasks) and (Installee <> '') then
     WizardForm.SelectTasksLabel.Caption := 'Clique sur Installer pour passer de la version ' + Installee + ' à la {#VERSION}. Tes réglages sont gardés.';
   if (CurPageID = wpFinished) and (Avant <> '') then begin
     WizardForm.FinishedHeadingLabel.Caption := '{#NOM} est à jour';
-    WizardForm.FinishedLabel.Caption := 'Version {#VERSION}. Tes réglages sont gardés.' + #13#10#13#10 + 'Clique sur Terminer pour ouvrir {#NOM}.';
+    if not CableInstalle then // sinon, la question du redémarrage reste
+      WizardForm.FinishedLabel.Caption := 'Version {#VERSION}. Tes réglages sont gardés.' + #13#10#13#10 + 'Clique sur Terminer pour ouvrir {#NOM}.';
   end;
   // Sans bascule, la dernière page dirait quand même que tout s'est bien passé.
   if (CurPageID = wpFinished) and not Bascule then begin
@@ -257,8 +355,14 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   R: TFindRec;
+  Code: Integer;
 begin
-  if (CurStep = ssDone) and Bascule then OuvrirOnde;
+  if (CurStep = ssDone) and Bascule and not CableInstalle then OuvrirOnde;
+#ifndef ESSAI
+  // La veille du surround tient l'ancien dossier : elle s'arrête, le nouvel Onde la relance.
+  if (CurStep = ssPostInstall) and Bascule then
+    ExecAsOriginalUser(ExpandConstant('{app}\Onde.exe'), '--fermer-surround', '', SW_HIDE, ewWaitUntilTerminated, Code);
+#endif
   if (CurStep = ssPostInstall) and Bascule and FindFirst(ExpandConstant('{app}\v*'), R) then
     try
       repeat
@@ -273,9 +377,16 @@ end;
 
 // --- Désinstallation : la page de choix, la confirmation d'Inno Setup, le travail, puis le bilan. Rien ne change avant la confirmation.
 var
-  ToutSupprimer: Boolean;
+  ToutSupprimer, RetirerCable, RetirerApo, ARedemarrer: Boolean;
   Garder, Supprimer: TNewRadioButton;
   Continuer: TNewButton;
+
+function ApoPresent: Boolean;
+var
+  D: String;
+begin
+  Result := RegQueryStringValue(HKLM64, 'SOFTWARE\EqualizerAPO', 'InstallPath', D) and FileExists(AddBackslash(D) + 'EqualizerAPO.dll');
+end;
 
 function Reglages: String;
 begin
@@ -313,13 +424,32 @@ begin
   Result.OnClick := @Choisi;
 end;
 
-// Aucun choix d'avance : le bouton reste gris tant que rien n'est choisi. Faux : annulé.
+function ApoParOnde: Boolean;
+var
+  T: AnsiString;
+begin
+  Result := LoadStringFromFile(Reglages + '\assistant.json', T) and (Pos('"par_onde": true', String(T)) > 0);
+end;
+
+// Coché d'avance seulement si c'est Onde qui l'a installé.
+function Case_(F: TSetupForm; Quoi: String; Y: Integer; ParOnde: Boolean): TNewCheckBox;
+begin
+  Result := TNewCheckBox.Create(F);
+  Result.Parent := F;
+  Result.SetBounds(ScaleX(24), ScaleY(Y), F.ClientWidth - ScaleX(48), ScaleY(24));
+  Result.Font.Size := 10;
+  Result.Caption := Quoi;
+  Result.Checked := ParOnde;
+end;
+
+// Aucun choix d'avance pour les réglages : le bouton reste gris tant que rien n'est choisi. Faux : annulé.
 function PageReglages: Boolean;
 var
   F: TSetupForm;
   Annuler: TNewButton;
+  Cable, Apo: TNewCheckBox;
 begin
-  F := CreateCustomForm(500, 316, False, False);
+  F := CreateCustomForm(500, 424, False, False);
   try
     F.Caption := 'Désinstaller {#NOM}';
     Texte(F, 'Que faire de tes réglages ?', 24, 20, 30, 14);
@@ -327,7 +457,16 @@ begin
     Texte(F, 'Tes réglages, tes profils et la sauvegarde de « Rendre le son » restent sur ce PC. Tu les retrouveras si tu réinstalles {#NOM}.', 44, 92, 44, 9);
     Supprimer := Choix(F, 'Tout supprimer', 146);
     Texte(F, 'Tes réglages, tes profils et la sauvegarde de « Rendre le son » sont effacés. Impossible de revenir en arrière.', 44, 172, 44, 9);
-    Texte(F, 'Equalizer APO est un programme à part : ce choix ne le retire pas.', 24, 228, 24, 9);
+    if CablePresent or CableMoitie or ApoPresent then
+      Texte(F, 'Retirer aussi', 24, 228, 24, 11).Font.Style := [fsBold];
+    if CablePresent then
+      Cable := Case_(F, 'VB-CABLE, le câble du surround 7.1', 256, FileExists(Reglages + '\cable.json'))
+    else if CableMoitie then
+      Texte(F, 'VB-CABLE est déjà désinstallé : il attend un redémarrage du PC.', 24, 258, 24, 9);
+    if ApoPresent then
+      Apo := Case_(F, 'Equalizer APO, le moteur de l''égaliseur', 284, ApoParOnde);
+    if CablePresent or ApoPresent then
+      Texte(F, 'D''autres logiciels peuvent s''en servir. VB-CABLE part d''abord, puis Equalizer APO, avec leurs propres désinstalleurs. Un seul redémarrage sera proposé, à la fin.', 24, 316, 48, 9);
     Annuler := TNewButton.Create(F);
     Annuler.Parent := F;
     Annuler.SetBounds(F.ClientWidth - ScaleX(114), F.ClientHeight - ScaleY(46), ScaleX(90), ScaleY(28));
@@ -343,6 +482,8 @@ begin
     F.ActiveControl := Annuler;
     Result := F.ShowModal = mrOk;
     ToutSupprimer := Supprimer.Checked;
+    if Cable <> nil then RetirerCable := Cable.Checked;
+    if Apo <> nil then RetirerApo := Apo.Checked;
   finally
     F.Free;
   end;
@@ -356,13 +497,6 @@ begin
   if not UninstallSilent then Result := PageReglages;
 end;
 
-function ApoPresent: Boolean;
-var
-  D: String;
-begin
-  Result := RegQueryStringValue(HKLM64, 'SOFTWARE\EqualizerAPO', 'InstallPath', D) and FileExists(AddBackslash(D) + 'EqualizerAPO.dll');
-end;
-
 // Ce qui est vraiment sur le disque, pas ce qui était demandé.
 function Bilan: String;
 begin
@@ -372,8 +506,21 @@ begin
     Result := 'SUPPRIMÉ : {#NOM}.' + #13#10#13#10 + 'PAS SUPPRIMÉ : tes réglages. Windows a refusé d''effacer ce dossier, tu peux le supprimer toi-même :' + #13#10 + Reglages
   else
     Result := 'SUPPRIMÉ : {#NOM}.' + #13#10#13#10 + 'GARDÉ : tes réglages, tes profils et la sauvegarde de « Rendre le son », dans :' + #13#10 + Reglages;
-  if ApoPresent then
-    Result := Result + #13#10#13#10 + 'Equalizer APO a son propre désinstalleur, dans « Applications installées ».';
+  // La DLL d'Equalizer APO reste jusqu'au redémarrage : c'est son inscription dans Windows qui compte.
+  if RegKeyExists(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EqualizerAPO') then
+    Result := Result + #13#10#13#10 + 'Equalizer APO reste. Il a son propre désinstalleur, dans « Applications installées ».'
+  else if RetirerApo then
+    Result := Result + #13#10#13#10 + 'RETIRÉ : Equalizer APO. Ses fichiers de réglage restent dans son dossier.';
+  if CableMoitie then
+    Result := Result + #13#10#13#10 + 'RETIRÉ : VB-CABLE. Il disparaîtra au redémarrage : ne le réinstalle pas avant. Vérifie ensuite ton micro et ta sortie dans Windows.'
+  else if CablePresent then
+    Result := Result + #13#10#13#10 + 'VB-CABLE reste. Pour l''enlever : « Applications installées », VBCABLE, Désinstaller, puis « Remove Driver », et redémarre.';
+end;
+
+// Proposé, jamais forcé ; sans fenêtre, rien ne redémarre.
+function UninstallNeedRestart: Boolean;
+begin
+  Result := ARedemarrer and not UninstallSilent;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -386,10 +533,13 @@ begin
     Options := ExpandConstant('--desinstaller{#ARG}');
     if UninstallSilent then Options := Options + ' --silencieux';
     if ToutSupprimer then Options := Options + ' --effacer-reglages';
-    if not Exec(ExpandConstant('{app}\Onde.exe'), Options, '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then begin
+    if RetirerCable then Options := Options + ' --retirer-cable';
+    if RetirerApo then Options := Options + ' --retirer-apo';
+    if not Exec(ExpandConstant('{app}\Onde.exe'), Options, '', SW_SHOW, ewWaitUntilTerminated, Code) or ((Code <> 0) and (Code <> 10)) then begin
       SuppressibleMsgBox('{#NOM} n''a pas été désinstallé. Tu peux réessayer plus tard.', mbInformation, MB_OK, IDOK);
       Abort;
     end;
+    ARedemarrer := Code = 10;
   end;
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
     MsgBox(Bilan, mbInformation, MB_OK);

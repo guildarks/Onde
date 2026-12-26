@@ -33,7 +33,7 @@ class Desinstaller(unittest.TestCase):
                 winreg.SetValueEx(c, nom, 0, winreg.REG_SZ, "x")
                 winreg.SetValueEx(c, "Autre", 0, winreg.REG_SZ, "à garder")
         self.addCleanup(self.effacer)
-        self.questions, self.ouverts, self.soucis = [], [], []
+        self.questions, self.ouverts, self.soucis, self.dits = [], [], [], []
 
     def effacer(self):
         for cle in (self.l.run[0], self.l.approuve[0], self.l.reprise[0], self.racine):
@@ -43,16 +43,25 @@ class Desinstaller(unittest.TestCase):
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cle) as c:
             return [winreg.EnumValue(c, i)[0] for i in range(winreg.QueryInfoKey(c)[1])]
 
-    def lancer(self, retirer=False, reponse=d.ARRETER, **options):
+    def lancer(self, reponse=d.ARRETER, **options):
         def demander(texte, oui):
             self.questions.append((texte.split("?")[0], oui))
-            return retirer
+            return False
 
         def signaler(etape, erreur):
             self.soucis.append(etape)
             return reponse
         self.l.noms = (f"F{uuid.uuid4()}", f"I{uuid.uuid4()}")  # chaque désinstallation est un processus à part
-        return d.desinstaller(self.l, demander=demander, signaler=signaler, ouvrir=self.ouverts.append, **options)
+        return d.desinstaller(self.l, demander=demander, signaler=signaler, prevenir=self.dits.append, **{"enlever_apo": lambda: self.ouverts.append("apo"), "cable": self.FauxCable(self), **options})
+
+    class FauxCable:
+        """VB-CABLE et la fenêtre de VB-Audio."""
+        installe, resultat = True, "retire"
+        def __init__(self, t): self.t = t
+        def retirer(self):
+            self.t.ouverts.append("cable")
+            if isinstance(self.resultat, Exception): raise self.resultat
+            return self.resultat
 
     def brancher(self):
         apo.mettre_en_pause(self.config)
@@ -61,6 +70,15 @@ class Desinstaller(unittest.TestCase):
             apo.ecrire_onde(self.config, "Preamp: -3 dB\n", f)
             apo.ajouter_include(self.config, f)
         self.assertNotEqual((self.config / "config.txt").read_bytes(), CONFIG)
+
+    def test_jeu_qui_vise_encore_le_cable(self):
+        vus = []
+        self.assertEqual(self.lancer(oublier=lambda dossier: vus.append(dossier) or ["Mon jeu"]), d.REDEMARRER)
+        self.assertEqual(vus, [self.l.reglages])
+        self.assertFalse((self.config / "onde.txt").exists())
+
+    def test_sans_jeu_dans_le_cable_rien_a_redemarrer(self):
+        self.assertEqual(self.lancer(oublier=lambda dossier: []), 0)
 
     def test_config_rendue_reglages_gardes(self):
         self.brancher()
@@ -77,18 +95,35 @@ class Desinstaller(unittest.TestCase):
         self.assertFalse(self.l.reglages.exists() or self.l.menu.exists())  # le dossier du menu, vide, part aussi
         self.assertTrue((self.config / "config.txt").exists())
 
-    def test_equalizer_apo_seulement_si_onde_l_a_installe_et_sur_demande(self):
-        (self.l.reglages / "assistant.json").write_text(json.dumps({"etape": "fin", "par_onde": True}))
-        with unittest.mock.patch.object(apo, "selecteur", lambda: Path("C:/x/DeviceSelector.exe")):
-            self.lancer()
-            self.assertEqual((self.ouverts, self.questions[-1][1]), ([], False))
-            self.lancer(retirer=True)
-        self.assertEqual(self.ouverts, [Path("C:/x/Uninstall.exe")])
+    def test_vb_cable_puis_equalizer_apo_puis_un_seul_redemarrage(self):
+        self.assertEqual((self.lancer(), self.ouverts), (0, []))  # rien de coché
+        self.assertEqual((self.lancer(retirer_cable=True, retirer_apo=True), self.ouverts), (d.REDEMARRER, ["cable", "apo"]))
+        self.assertIn("Remove Driver", self.dits[0]); self.assertIn("Ne redémarre pas encore", self.dits[0])
+        self.ouverts.clear(); self.assertEqual((self.lancer(retirer_apo=True), self.ouverts), (d.REDEMARRER, ["apo"]))
+
+    def test_un_refus_ou_un_echec_n_arrete_pas_la_suite(self):
+        c = self.FauxCable(self)
+        for c.resultat in ("refuse", OSError("paquet absent"), RuntimeError("x")):
+            self.ouverts.clear(); self.assertEqual((self.lancer(cable=c, retirer_cable=True, retirer_apo=True), self.ouverts), (d.REDEMARRER, ["cable", "apo"]))
+        def echec(): raise OSError("accord refusé")
+        c.resultat = "refuse"; self.assertEqual(self.lancer(cable=c, retirer_cable=True, retirer_apo=True, enlever_apo=echec), 0)  # rien n'a changé : pas de redémarrage
+        self.assertIn("Equalizer APO n'a pas été retiré", self.dits[-1]); self.assertEqual(self.soucis, [])
+
+    def test_deja_a_moitie_retire(self):
+        c = self.FauxCable(self); c.installe = False
+        self.assertEqual((self.lancer(cable=c, retirer_cable=True), self.dits), (d.REDEMARRER, []))  # aucune fenêtre annoncée
+
+    def test_desinstalleur_d_equalizer_apo_attendu_jusqu_au_bout(self):
+        vus, reste = [], [True, True, False]
+        with unittest.mock.patch.object(apo, "selecteur", lambda: Path("C:/x/DeviceSelector.exe")), unittest.mock.patch.object(d.time, "sleep", lambda s: None):
+            d.enlever_apo(lambda *a: vus.append(a[:2]), lambda: reste.pop(0))
+            self.assertEqual((vus, reste), ([(Path("C:/x/Uninstall.exe"), ["/S"])], []))
+            with self.assertRaises(OSError): d.enlever_apo(lambda *a: 0, lambda: True, delai=0)
 
     def test_silencieux(self):
         self.brancher()
         (self.l.reglages / "assistant.json").write_text(json.dumps({"par_onde": True}))
-        self.assertEqual((self.lancer(silencieux=True), self.questions, self.ouverts), (0, [], []))
+        self.assertEqual((self.lancer(silencieux=True, retirer_cable=True, retirer_apo=True), self.questions, self.ouverts), (0, [], []))
         self.assertTrue((self.l.reglages / "reglages.json").exists())
 
     def test_une_etape_echoue(self):

@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
+from . import demarrage
+
 MODES = ("LFX/GFX", "SFX/MFX", "SFX/EFX")
 _GUID = re.compile(r"\{[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}", re.I)
 
@@ -143,5 +145,7 @@ def executer(fichier, ouvrir=None, lire=None):
             problemes = [f"L'état des appareils n'a pas pu être relu ({e})."]
         if problemes and r["ok"]:  # jamais « ok » sans l'avoir vérifié
             r |= {"ok": False, "erreur": " ".join(problemes)}
+    if r["redemarrer"] and d.get("sid"):  # ce programme a les droits qu'il faut ; l'Onde ouvert ne les a pas
+        demarrage.preparer_reprise(d["sid"])
     fichier.with_suffix(".resultat").write_text(json.dumps(r, ensure_ascii=False), "utf-8")
     return 0 if r["ok"] else 1

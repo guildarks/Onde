@@ -17,6 +17,10 @@ class _Infos(ctypes.Structure):
                 ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
 
 
+def administrateur():
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
 def lancer(programme, arguments, delai, verbe="runas"):
     """Code de fin du programme, ou None s'il tourne encore après delai secondes."""
     i = _Infos(cbSize=ctypes.sizeof(_Infos), fMask=0x40, lpVerb=verbe, lpFile=str(programme),

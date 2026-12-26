@@ -67,6 +67,15 @@ class FauxPC:
     a_effacer = lambda self: self.reste
     modes = lambda self: {a["guid"]: {"famille": k, "nom": a["nom"], "carte": a["carte"], "mode": a["effets"]} for k, a in self.a.items() if a and a["apo"]}
     selecteur_ouvert = lambda self: self.selecteur
+    cables, actives = (), None
+    sorties = lambda self: [dict(x) for x in self.actives] if self.actives is not None else [{**self.a["Render"], "ecran": False}] if self.a["Render"] else []
+    cables_actifs = lambda self: [dict(x) for x in self.cables]
+    micros = lambda self: [dict(self.a["Capture"])] if self.a["Capture"] else []
+    egares = lambda self: set()
+
+    def choisir_sortie(self, guid):
+        self.noter("choisir_sortie", guid)
+        self.a["Render"] = {k: v for k, v in next(s for s in self.actives if s["guid"] == guid).items() if k != "ecran"}
 
     def telecharger(self, avancer):
         avancer(0.5)
@@ -197,6 +206,73 @@ class Parcours(unittest.TestCase):
         self.ouvrir(FauxPC(installe=True))
         self.assertEqual([pas("commencer"), pas(("activer", False)), pas("garder"), pas("oui")], [[1, 3], [1, 3], [2, 3], [3, 3]])
 
+    def test_total_annonce_jamais_change(self):
+        """Micro choisi en route, Discord, redémarrage : toujours « sur 4 », ou « sur 3 » avec Equalizer APO déjà là."""
+        for pc, debut, total in ((FauxPC(), ["commencer", "telecharger"], 4), (FauxPC(installe=True), ["commencer"], 3), (FauxPC(installe=True, casque=True, micro=True), ["commencer"], 3)):
+            self.f.unlink(missing_ok=True); self.ouvrir(pc); lus = []
+            for x in (*debut, ("activer", True), "garder", "oui", "oui"):
+                if self.a.etat()["etape"] != "config" and x == "garder": continue
+                self.suivre(x); lus.append(self.a.etat()["pas"])
+                self.a = Assistant(self.f, pc)  # fermé puis rouvert à chaque étape
+            self.assertEqual(self.a.etat()["etape"], "discord")
+            self.assertEqual({p[1] for p in lus}, {total}, lus)
+            self.assertEqual([p[0] for p in lus], sorted(p[0] for p in lus)); self.assertEqual(lus[-1], [total, total])
+
+    def ecran_par_defaut(self, **o):
+        """Vu en vrai : Windows revenu sur l'écran après une désinstallation."""
+        pc = FauxPC(**o); casque = pc.a["Render"]; casque["carte"] = pc.a["Capture"]["carte"] = "Razer BlackShark V2 Pro 2.4"
+        ecran = {**casque, "guid": "{e}", "nom": "Écran 27", "carte": "NVIDIA", "apo": False}
+        pc.actives = [{**ecran, "ecran": True}, {**casque, "ecran": False}]; pc.a["Render"] = ecran
+        return pc
+
+    def test_casque_propose_plutot_que_l_ecran(self):
+        self.ouvrir(self.ecran_par_defaut(installe=True)); self.suivre("commencer")
+        self.assertEqual([(s["nom"], s["defaut"], s["proposee"]) for s in self.a.etat()["sorties"]], [("Écran 27", True, False), ("casque", False, True)])
+        self.suivre(("activer", {"micro": True, "sortie": G1}))
+        self.assertEqual(self.pc.journal[:3], [("choisir_sortie", G1), ("sauver", 2), ("activer", [("casque", True, "SFX/MFX"), ("Microphone", True, None)], False)])
+
+    def test_ecran_choisi_expres_et_choix_inconnu(self):
+        for guid in ("{e}", "{inconnu}", None):
+            self.f.unlink(missing_ok=True); self.ouvrir(self.ecran_par_defaut(installe=True)); self.suivre("commencer", ("activer", {"micro": False, "sortie": guid}))
+            self.assertEqual(self.pc.journal[1], ("activer", [("Écran 27", True, None)], False))
+
+    def test_sortie_deja_bonne_ou_cable_en_sortie(self):
+        pc = self.ecran_par_defaut(installe=True); pc.a["Render"] = {**pc.actives[1]}
+        self.assertEqual([s["proposee"] for s in self.ouvrir(pc)._choix(pc.appareils())[0]], [False, True])
+        pc.a["Render"] = None  # le câble du surround
+        self.assertEqual([s["proposee"] for s in self.a._choix(pc.appareils())[0]], [False, True])
+        pc.a["Capture"], pc.a["Render"] = None, {**pc.actives[0]}  # aucun indice : l'écran reste, au choix
+        self.assertEqual([s["proposee"] for s in self.a._choix(pc.appareils())[0]], [True, False])
+
+    def test_windows_refuse_la_sortie_rien_n_est_active(self):
+        pc = self.ecran_par_defaut(installe=True); self.ouvrir(pc); self.suivre("commencer")
+        for refus in (lambda guid: None, unittest.mock.Mock(side_effect=OSError)):
+            pc.choisir_sortie = refus; self.suivre(("activer", {"micro": True, "sortie": G1}))
+            self.assertIn("Windows n'a pas changé la sortie", self.a.etat()["message"]); self.assertEqual((self.a.etat()["etape"], pc.journal), ("activer", []))
+
+    def test_equalizer_apo_retire_du_cable(self):
+        """La 0.48 prenait CABLE Output pour le micro : la mise à jour rouvre l'assistant, qui l'en retire et propose le vrai micro."""
+        pc = FauxPC(installe=True, casque=True); pc.inclus = True
+        pc.cables = [{"famille": "Capture", "guid": "{x}", "nom": "CABLE Output", "carte": "VB-Audio Virtual Cable", "apo": True, "effets": "SFX"}]
+        reglages.ecrire(self.f, {"etape": "fin", "resultat": "ok", "version": "0.48", "par_onde": True})
+        self.ouvrir(pc).accueillir(False)
+        self.assertTrue(self.a.ouvert_au_lancement()); self.assertEqual(self.a.etat()["cables"][0]["nom"], "CABLE Output")
+        self.suivre("commencer", ("activer", True))
+        self.assertIn(("activer", [("Microphone", True, None), ("CABLE Output", False, None)], False), pc.journal)
+
+    def test_reprise_apres_le_redemarrage_du_cable(self):
+        class Cable:
+            reprise, attend_redemarrage = True, False
+            def vu(self, quoi): self.reprise = quoi != "reprise"
+        reglages.ecrire(self.f, {"etape": "fin", "resultat": "ok", "version": __version__})
+        pc = FauxPC(installe=True, casque=True); pc.inclus = True
+        self.a = Assistant(self.f, pc, cable=Cable())
+        self.assertEqual((self.a.ouvert_au_lancement(), self.a.etat()["reprise"], self.a.en_attente()), (True, True, False))
+        e = self.a.faire("reprise")
+        self.assertEqual((e["reprise"], e["etape"], self.a.ouvert_au_lancement()), (False, "fin", False))
+        self.f.unlink(); self.a = Assistant(self.f, FauxPC(), cable=Cable()); self.a.accueillir(True); self.a.faire("commencer")  # l'assistant n'était pas fini
+        e = self.a.faire("reprise"); self.assertEqual((e["reprise"], e["etape"], e["attente"]), (False, "apo", True))
+
     def test_pas_de_fin_sans_tu_entends(self):
         """Aucune action ne saute la question ; seul un test demandé à la main s'arrête."""
         self.ouvrir(FauxPC(usine=True))
@@ -209,9 +285,9 @@ class Parcours(unittest.TestCase):
     def test_discord_seulement_avec_le_micro(self):
         self.ouvrir(FauxPC(usine=True))
         self.suivre("commencer", "telecharger", ("activer", True), "oui")
-        self.assertEqual(self.a.etat()["pas"], [4, 5])
+        self.assertEqual(self.a.etat()["pas"], [4, 4])
         self.assertEqual(self.suivre("oui"), ["discord"])
-        self.assertEqual((self.a.etat()["pas"], self.a.etat()["attente"]), ([5, 5], True))
+        self.assertEqual((self.a.etat()["pas"], self.a.etat()["attente"]), ([4, 4], True))
         self.assertEqual(self.suivre("oui"), ["guide"])
         self.a = Assistant(self.f, self.pc)  # Onde fermé pendant le guide
         self.assertEqual(self.a.etat()["etape"], "guide")

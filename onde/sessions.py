@@ -86,7 +86,9 @@ def lire():
                     controle = liste.GetSession(j).QueryInterface(IAudioSessionControl2)
                     # La capture du spectre ouvre une session au nom d'Onde.
                     if controle.GetState() != _EXPIREE and controle.GetProcessId() != os.getpid():
-                        sessions.append(Session(controle))
+                        s = Session(controle)
+                        if s.exe != "onde-surround.exe":  # le jeu a déjà sa ligne
+                            sessions.append(s)
     return general, sessions
 
 

@@ -1,6 +1,7 @@
 """Sortie et micro utilisés par Windows, et appareils où Equalizer APO est activé."""
 import contextlib
 import os
+import re
 import winreg
 
 import comtypes
@@ -11,13 +12,16 @@ from pycaw.pycaw import AudioUtilities, IAudioSessionControl2, IAudioSessionMana
 _APPAREILS = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio" "\\"
 # Filtres pré-mixage et post-mixage d'Equalizer APO.
 _GUIDS_APO = ("{EACD2258-FCAC-4FF4-B36D-419E924A6D79}", "{EC1CC9CE-FAED-4822-828A-82A81A6F018F}")
+CARTE_CABLE = "VB-Audio Virtual Cable"  # le câble du surround : jamais Equalizer APO dessus, l'égaliseur agirait deux fois
 _LECTURE = winreg.KEY_READ | winreg.KEY_WOW64_64KEY
 
 
 def lire_sortie():
-    """{"guid", "nom", "ecran", "apo", "mode", "autres", "communication"} : sortie par défaut, et les autres sorties traitées par APO.
+    """{"guid", "nom", "ecran", "apo", "mode", "autres", "communication", "cable"} : sortie par défaut, et les autres sorties traitées par APO.
 
-    communication : {"nom", "apo", "meme"}, ou None ; "meme" si c'est aussi la sortie par défaut.
+    cable : c'est le câble du surround. Il est toujours rendu avec apo à False, et jamais dans « autres ».
+
+    communication : {"nom", "apo", "meme", "cable", "ecran"}, ou None ; "meme" si c'est aussi la sortie par défaut.
 
     None sans sortie audio.
     """
@@ -26,9 +30,35 @@ def lire_sortie():
         return None
     guid, nom = defaut
     traitees = _traites("Render")
-    return {"guid": guid, "nom": nom, "ecran": _ecran(guid), "apo": guid in traitees, "mode": _appareil("Render", guid)["effets"],
-            "communication": appels and {"nom": appels[1], "apo": appels[0] in traitees, "meme": appels[0] == guid},
-            "autres": [n for g, n in traitees.items() if g != guid]}
+    cable, cable_appels = _est_cable("Render", guid, nom), bool(appels) and _est_cable("Render", *appels)
+    return {"guid": guid, "nom": nom, "ecran": _ecran(guid), "apo": guid in traitees and not cable, "cable": cable, "mode": _appareil("Render", guid)["effets"],
+            "communication": appels and {"nom": appels[1], "apo": appels[0] in traitees and not cable_appels, "cable": cable_appels, "ecran": _ecran(appels[0]), "meme": appels[0] == guid},
+            "autres": [n for g, n in traitees.items() if g != guid and not du_cable(n)]}
+
+
+def du_cable(nom, carte=""):
+    """Un appareil du câble du surround ? Par sa carte : à moitié désinstallé, il s'appelle « CABLE Output » ou « Haut-parleurs », sans elle."""
+    return CARTE_CABLE in (carte or "") or CARTE_CABLE in (nom or "") or bool(re.match(r"CABLE (Input|Output|In 16 ?ch)\b", nom or "", re.IGNORECASE))
+
+
+def _est_cable(famille, guid, nom=""):
+    return du_cable(nom, _appareil(famille, guid)["carte"])
+
+
+def decrire_id(identifiant, nom):
+    """{"id", "nom"} et, s'il y a lieu, "cable" ou "ecran", d'après l'identifiant complet de Windows."""
+    famille, guid = "Capture" if identifiant.startswith("{0.0.1.") else "Render", identifiant.rsplit(".", 1)[-1].lower()
+    r = {"id": identifiant, "nom": nom}
+    if _est_cable(famille, guid, nom):
+        r["cable"] = True
+    elif famille == "Render" and _ecran(guid):
+        r["ecran"] = True
+    return r
+
+
+def cable_present():
+    """Windows montre-t-il un appareil du câble ? Vrai aussi quand VB-CABLE est désinstallé et que le redémarrage n'est pas fait."""
+    return any(a["carte"] == CARTE_CABLE for famille in ("Render", "Capture") for a in _actifs(famille))
 
 
 def _ecran(guid):
@@ -49,7 +79,8 @@ def lire_micro():
     traites = _traites("Capture")
 
     def decrire(guid, nom):
-        return {"guid": guid, "nom": nom, "frequence": _frequence(guid), "apo": guid in traites}
+        cable = _est_cable("Capture", guid, nom)
+        return {"guid": guid, "nom": nom, "frequence": _frequence(guid), "apo": guid in traites and not cable, "cable": cable}
     return {**decrire(*defaut), "appels": decrire(*appels) if appels and appels[0] != defaut[0] else None}
 
 
@@ -159,13 +190,84 @@ def modes():
     return r
 
 
+def cables_actifs():
+    """Appareils du câble du surround où Equalizer APO est activé, par erreur."""
+    return [a for guid, m in modes().items() if m["carte"] == CARTE_CABLE for a in [_appareil(m["famille"], guid)]]
+
+
 def appareils_par_defaut():
     """{"Render": …, "Capture": …} : {"famille", "guid", "nom", "carte", "apo", "effets"} de la sortie et du micro par défaut, ou None.
 
+    None aussi pour le câble du surround : l'assistant ne doit jamais proposer d'y activer Equalizer APO.
+
     nom et carte sont les deux colonnes de DeviceSelector, lues au même endroit que lui.
     """
-    return {famille: defaut and _appareil(famille, defaut[0])
+    return {famille: _appareil(famille, defaut[0]) if defaut and not _est_cable(famille, *defaut) else None
             for famille, defaut in (("Render", _par_defaut(0)[0]), ("Capture", _par_defaut(1)[0]))}
+
+
+def sorties_actives():
+    """Sorties branchées, sans le câble du surround : comme appareils_par_defaut, avec "ecran"."""
+    return [{**a, "ecran": _ecran(a["guid"])} for a in _actifs("Render") if not du_cable(a["nom"], a["carte"])]
+
+
+def micros_actifs():
+    """Micros branchés, sans le câble du surround."""
+    return [a for a in _actifs("Capture") if not du_cable(a["nom"], a["carte"])]
+
+
+def _actifs(famille):
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _APPAREILS + famille, 0, _LECTURE) as racine:
+        guids = [g for g in (winreg.EnumKey(racine, i) for i in range(winreg.QueryInfoKey(racine)[0])) if _valeurs(racine, g).get("DeviceState") == 1]
+    return [{**a, "guid": a["guid"].lower()} for a in (_appareil(famille, g) for g in guids)]
+
+
+def reconnaitre(sorties, micros, sortie, micro, seul=True):
+    """(casque, micro) à proposer, ou None. sortie, micro : guid de ceux de Windows, vides si c'est le câble.
+
+    Ceux de Windows restent, sauf une sortie qui est un écran : Windows y passe quand le casque est débranché ou réinstallé. Sinon, le casque et
+    son micro se reconnaissent à leur carte, la même. seul : à défaut, le seul appareil branché."""
+    casques = [s for s in sorties if not s["ecran"]]
+    c, m = next((s for s in casques if s["guid"] == sortie), None), next((x for x in micros if x["guid"] == micro), None)
+    unique = lambda liste: liste[0] if len(liste) == 1 else None
+    if not c:
+        cartes = {x["carte"] for x in micros}
+        c = next((s for s in casques if m and s["carte"] == m["carte"]), None) or unique([s for s in casques if s["carte"] in cartes]) or (unique(casques) if seul else None)
+    return c, m or next((x for x in micros if c and x["carte"] == c["carte"]), None) or unique(micros)
+
+
+def a_remettre(s, m):
+    """{rôle: {"guid", "nom", "cause"}} : ce qui est sur le câble, ou la sortie des appels restée sur l'écran, et l'appareil à y remettre.
+
+    s, m : lire_sortie() et lire_micro(). Une proposition seulement : l'écran peut être un choix. Sans appareil sûr, le rôle manque."""
+    s, m = s or {}, m or {}
+    c, a, causes = s.get("communication") or {}, m.get("appels") or {}, {}
+    if s.get("cable"):
+        causes["sortie"] = "cable"
+    if c.get("cable") or c.get("ecran") and not c.get("meme") and not s.get("ecran"):
+        causes["appels"] = "cable" if c.get("cable") else "ecran"
+    if m.get("cable"):
+        causes["micro"] = "cable"
+    if a.get("cable") or m.get("cable") and not a:
+        causes["micro_appels"] = "cable"
+    if not causes:
+        return {}
+    casque, micro = reconnaitre(sorties_actives(), micros_actifs(), "" if s.get("cable") else s.get("guid"), "" if m.get("cable") else m.get("guid"))
+    return {r: {"guid": x["guid"], "nom": f'{x["nom"]} ({x["carte"]})', "cause": cause} for r, cause in causes.items() if (x := micro if r.startswith("micro") else casque)}
+
+
+def remettre():
+    """Sur un clic : chaque appareil proposé devient celui de Windows, puis tout est relu."""
+    from . import vbcable
+    comtypes.CoInitialize()
+    try:
+        for role, x in a_remettre(lire_sortie(), lire_micro()).items():
+            vbcable.Systeme().choisir(role, ("{0.0.1.00000000}." if role.startswith("micro") else "{0.0.0.00000000}.") + x["guid"])
+        reste = a_remettre(lire_sortie(), lire_micro())
+    except comtypes.COMError:
+        reste = True
+    if reste:
+        raise OSError("Windows n'a pas gardé ce choix. Change-le dans Paramètres, Système, Son.")
 
 
 def _appareil(famille, guid):

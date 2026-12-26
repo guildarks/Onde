@@ -1,0 +1,6 @@
+Spherical Far-Field HRIR Compilation of the Neumann KU100
+Benjamin Bernschütz, TH Köln (Technische Hochschule Köln)
+https://doi.org/10.5281/zenodo.3928297
+Licence : Creative Commons Attribution 3.0 (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+
+Modifications pour Onde (fichier hrir.bin) : sept directions gardées, couleur moyenne retirée, début commun retiré, réponses coupées à 512 points avec un fondu final, niveau adapté.

@@ -24,7 +24,7 @@ Le résultat doit être :
 
 DEMANDES D'AUTORISATION
 
-Windows demande ton accord pour installer Onde, installer Equalizer APO et l'activer sur ton casque ou ton micro. Réponds Oui si tu viens de cliquer dans Onde. Sinon, réponds Non.
+Windows demande ton accord pour installer Onde, installer Equalizer APO, l'activer sur ton casque ou ton micro, et installer VB-CABLE si tu l'as demandé. Réponds Oui si tu viens de cliquer dans Onde. Sinon, réponds Non.
 
 
 PLUS DE SON ?
@@ -66,6 +66,16 @@ COUPER TON MICRO
 Bouton « Couper mon micro », en haut de la fenêtre, dans la page Micro et dans le menu près de l'horloge. Il coupe ton micro dans Windows, pour toutes les applis, et Onde le remet quand tu le quittes. Discord n'affiche pas son icône de micro coupé. Un raccourci clavier se choisit dans la page Micro.
 
 
+SURROUND 7.1 VIRTUEL (ESSAI)
+
+Page Casque, éteint au départ. Il place autour de toi les canaux d'un jeu, dans un casque stéréo. Il marche seulement avec les jeux qui envoient du 7.1, et leur son arrive un peu plus tard, environ 50 ms.
+Il lui faut VB-CABLE : coche la case dans l'installeur, ou clique sur « Installer VB-CABLE » dans la page Casque, puis redémarre avec « Redémarrer » : « Arrêter » ne suffit pas toujours. Onde s'ouvre alors tout seul, une fois : il remet ton casque et ton micro si Windows les a changés, et règle le câble en 7.1. Sans lui, le reste d'Onde marche pareil.
+« Chercher mes jeux 7.1 » trouve ceux de tes lanceurs, ou d'un dossier que tu choisis. Quand un jeu connu pour son 7.1 se lance, Onde te propose aussi le surround. Tout se passe sur ton PC. Un jeu absent de sa petite liste s'ajoute à la main.
+VB-CABLE est une application de VB-Audio, www.vb-cable.com. C'est un « donationware » : chaque don est bienvenu.
+Mesures de tête artificielle : Benjamin Bernschütz, TH Köln, « Spherical Far-Field HRIR Compilation of the Neumann KU100 », doi 10.5281/zenodo.3928297, licence CC BY 3.0, modifiées pour Onde.
+Tout enlever : éteins le surround, jeu ouvert. Puis Paramètres de Windows, Applications installées, VBCABLE, Désinstaller, « Remove Driver », et redémarre. Le désinstalleur d'Onde peut aussi retirer VB-CABLE, puis Equalizer APO. Redémarre toujours avant de réinstaller VB-CABLE.
+
+
 CE QU'IL FAUT ESSAYER D'ABORD
 
 1. L'installation jusqu'à « Tout est prêt ».
@@ -74,13 +84,14 @@ CE QU'IL FAUT ESSAYER D'ABORD
 4. L'Accueil et une macro pendant un jeu : le jeu répond toujours bien ?
 5. Quitter Onde, le rouvrir, redémarrer le PC : tes réglages sont toujours là ?
 6. Avec un casque sans fil : le niveau de batterie et la page Casque, « Essayer l'alerte ».
+7. Si tu veux, le surround 7.1 avec un jeu qui l'envoie : Onde affiche-t-il « 7.1 reçu » ? D'où viennent les sons ?
 
 D'ici ton retour, Onde ne change plus, sauf pour corriger des problèmes.
 
 
 DÉSINSTALLER
 
-Paramètres de Windows, Applications, Onde. Choisis « Garder mes réglages » ou « Tout supprimer ». Le son redevient neutre. Equalizer APO reste, sauf si Onde l'a installé et que tu acceptes de le retirer.
+Paramètres de Windows, Applications, Onde. Choisis « Garder mes réglages » ou « Tout supprimer ». Deux cases permettent de retirer aussi VB-CABLE et Equalizer APO. Pour VB-CABLE, clique sur « Remove Driver » dans sa fenêtre. Redémarre à la fin, si c'est demandé. Le son redevient neutre.
 
 
 UN PROBLÈME ?
@@ -90,4 +101,4 @@ UN PROBLÈME ?
 - le nom de ton casque ;
 - le texte de la page Aide, bouton « Copier le diagnostic ». Il ne contient ni nom, ni appli, ni chemin.
 
-Aucun son n'est enregistré sur le disque ni envoyé.
+Aucun son n'est enregistré sur le disque ni envoyé. Onde garde un petit journal de ses ouvertures et de ses erreurs dans %APPDATA%\Onde\journal.txt. Il reste sur ton PC et n'est pas dans le diagnostic.
